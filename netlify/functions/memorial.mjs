@@ -40,16 +40,29 @@ export default async (req) => {
 
       // AUTO-PROVISION FROM SWEET SOLACE ON FIRST VISIT
       if (!plot) {
+        let m = null;
+        let data = {};
         const upstream = await fetch(`${mainSiteUrl}/api/memorials/${encodeURIComponent(memorialId)}`);
-        if (!upstream.ok) {
-          return Response.json(
-            { error: 'Memorial not found or is private on Sweet Solace.' },
-            { status: 404 }
-          );
+
+        if (upstream.ok) {
+          data = await upstream.json();
+          m = data.m;
         }
-        const data = await upstream.json();
-        const m = data.m;
-        if (!m) return Response.json({ error: 'Memorial data unavailable.' }, { status: 404 });
+
+        // Fallback for Sweet Solace's built-in sample memorials
+        if (!m) {
+          const prettyName = memorialId
+            .split('-')
+            .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+            .join(' ');
+          m = {
+            name: prettyName,
+            b: 1950,
+            d: 2026,
+            story: 'A beloved presence in the lives of everyone who knew them. Friends and family gather here to share stories and keep their memory shining.',
+            pic: ''
+          };
+        }
 
         const autoPass = `MEM-${Math.floor(1000 + Math.random() * 9000)}`;
         const dates = `${m.b} — ${m.d}`;
@@ -93,6 +106,7 @@ export default async (req) => {
           });
         }
       }
+
       const isSubAdmin = !!subAdminPass && subAdminPass === plot.sub_admin_pass;
       let tribQuery = supabase
         .from('garden_tributes')

@@ -134,7 +134,7 @@
 
 <body>
   <header class="hud-top">
-    <a class="btn" id="backWallBtn" href="https://sweetsolace.netlify.app/">🕊️ Sweet Solace</a>
+    <a class="btn" id="backWallBtn" href="https://sweetsolace-memorial-garden-1.netlify.app/">🕊️ Sweet Solace</a>
     <button class="btn" onclick="openDirectory()">🌿 Garden Plots</button>
     <button class="btn btn-gold" onclick="openTributeModal()">✍️ Leave a Tribute</button>
     <button class="btn" id="candleBtn" onclick="lightCandle()">🕯️ Light Candle (<span id="candleTopCount">1</span>)</button>
@@ -270,7 +270,9 @@
     let allTributes = [];
 
     if (memorialId) {
-      document.getElementById('backWallBtn').href = 'https://netlify.app' + encodeURIComponent(memorialId);
+      document.getElementById('backWallBtn').href = memorialId
+  ? 'https://sweetsolace-memorial-garden-1.netlify.app/' + encodeURIComponent(memorialId)
+  : 'https://sweetsolace-memorial-garden-1.netlify.app/';
     }
 
     if (candleLitThisVisit) {
