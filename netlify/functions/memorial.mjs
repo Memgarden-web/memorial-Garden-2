@@ -1,6 +1,6 @@
-import { neon } from '@netlify/database';
+import { neon } from '@neondatabase/serverless';
 
-const sql = neon();
+const sql = neon(process.env.NETLIFY_DATABASE_URL);
 
 export default async (req) => {
   const url = new URL(req.url);

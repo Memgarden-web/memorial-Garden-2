@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@netlify/database": "^0.1.0"
+    "@neondatabase/serverless": "^0.10.4"
   }
 }
