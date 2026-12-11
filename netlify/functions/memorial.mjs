@@ -1,63 +1,44 @@
-import { neon } from '@neondatabase/serverless';
+import { createClient } from '@supabase/supabase-js';
 
 export default async (req) => {
-  const dbUrl = process.env.NETLIFY_DATABASE_URL || process.env.DATABASE_URL;
-  if (!dbUrl) {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !supabaseKey) {
     return Response.json(
-      { error: 'Database URL missing. Check Netlify Database integration.' },
+      { error: 'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in Netlify Environment Variables.' },
       { status: 500 }
     );
   }
 
-  const sql = neon(dbUrl);
+  const supabase = createClient(supabaseUrl, supabaseKey);
   const url = new URL(req.url);
   const memorialId = (url.searchParams.get('memorial') || '').trim();
   const subAdminPass = (req.headers.get('x-subadmin-pass') || '').trim();
   const mainSiteUrl = (process.env.MAIN_SITE_URL || 'https://netlify.app').replace(/\/$/, '');
 
   try {
-    await sql`
-      CREATE TABLE IF NOT EXISTS garden_plots (
-        memorial_id TEXT PRIMARY KEY,
-        sub_admin_pass TEXT NOT NULL,
-        visibility TEXT NOT NULL DEFAULT 'public',
-        title TEXT NOT NULL DEFAULT 'In Loving Celebration',
-        full_name TEXT NOT NULL,
-        dates TEXT NOT NULL,
-        epitaph TEXT NOT NULL,
-        portrait_url TEXT DEFAULT '',
-        portrait_style TEXT DEFAULT 'left: 69.2%; top: 21.6%; width: 10.6%; height: 29.8%; transform: perspective(900px) rotateX(0deg) rotateY(-6deg) rotateZ(0deg);',
-        candle_count INTEGER NOT NULL DEFAULT 1,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `;
-
-    await sql`
-      CREATE TABLE IF NOT EXISTS garden_tributes (
-        id SERIAL PRIMARY KEY,
-        memorial_id TEXT NOT NULL REFERENCES garden_plots(memorial_id) ON DELETE CASCADE,
-        author TEXT NOT NULL,
-        message TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'pending',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `;
-
     if (req.method === 'GET') {
       if (!memorialId) {
-        const list = await sql`
-          SELECT memorial_id, full_name, dates, candle_count
-          FROM garden_plots
-          WHERE visibility = 'public'
-          ORDER BY created_at DESC
-          LIMIT 40
-        `;
-        return Response.json({ plots: list });
+        const { data: list, error } = await supabase
+          .from('garden_plots')
+          .select('memorial_id, full_name, dates, candle_count')
+          .eq('visibility', 'public')
+          .order('created_at', { ascending: false })
+          .limit(40);
+
+        if (error) throw error;
+        return Response.json({ plots: list || [] });
       }
 
       let justCreated = false;
-      let [plot] = await sql`SELECT * FROM garden_plots WHERE memorial_id = ${memorialId}`;
+      let { data: plot } = await supabase
+        .from('garden_plots')
+        .select('*')
+        .eq('memorial_id', memorialId)
+        .maybeSingle();
 
+      // AUTO-PROVISION FROM SWEET SOLACE ON FIRST VISIT
       if (!plot) {
         const upstream = await fetch(`${mainSiteUrl}/api/memorials/${encodeURIComponent(memorialId)}`);
         if (!upstream.ok) {
@@ -68,47 +49,68 @@ export default async (req) => {
         }
         const data = await upstream.json();
         const m = data.m;
-        if (!m) {
-          return Response.json({ error: 'Memorial data unavailable.' }, { status: 404 });
-        }
+        if (!m) return Response.json({ error: 'Memorial data unavailable.' }, { status: 404 });
 
         const autoPass = `MEM-${Math.floor(1000 + Math.random() * 9000)}`;
         const dates = `${m.b} — ${m.d}`;
         const shortEpitaph = (m.story || 'Forever radiant in the hearts of all who knew their joy.').slice(0, 140);
         const initialCandles = Math.max(1, Number(data.stats?.c || 1));
 
-        [plot] = await sql`
-          INSERT INTO garden_plots (memorial_id, sub_admin_pass, full_name, dates, epitaph, portrait_url, candle_count)
-          VALUES (${memorialId}, ${autoPass}, ${m.name}, ${dates}, ${'“' + shortEpitaph + '”'}, ${m.pic || ''}, ${initialCandles})
-          RETURNING *
-        `;
+        const { data: createdPlot, error: insertErr } = await supabase
+          .from('garden_plots')
+          .insert({
+            memorial_id: memorialId,
+            sub_admin_pass: autoPass,
+            full_name: m.name,
+            dates,
+            epitaph: '“' + shortEpitaph + '”',
+            portrait_url: m.pic || '',
+            candle_count: initialCandles
+          })
+          .select('*')
+          .single();
+
+        if (insertErr) throw insertErr;
+        plot = createdPlot;
         justCreated = true;
 
         const existingTributes = (data.stats?.t || []).filter(t => !t.pending);
-        for (const t of existingTributes) {
-          await sql`
-            INSERT INTO garden_tributes (memorial_id, author, message, status)
-            VALUES (${memorialId}, ${t.n || 'Friend'}, ${t.m}, 'approved')
-          `;
-        }
-        if (!existingTributes.length) {
-          await sql`
-            INSERT INTO garden_tributes (memorial_id, author, message, status)
-            VALUES (${memorialId}, 'Sweet Solace Garden', 'Welcome to this peaceful Garden plot. Light a candle or leave a tribute on the scroll.', 'approved')
-          `;
+        if (existingTributes.length) {
+          await supabase.from('garden_tributes').insert(
+            existingTributes.map(t => ({
+              memorial_id: memorialId,
+              author: t.n || 'Friend',
+              message: t.m,
+              status: 'approved'
+            }))
+          );
+        } else {
+          await supabase.from('garden_tributes').insert({
+            memorial_id: memorialId,
+            author: 'Sweet Solace Garden',
+            message: 'Welcome to this peaceful Garden plot. Light a candle or leave a tribute on the scroll.',
+            status: 'approved'
+          });
         }
       }
-
-
       const isSubAdmin = !!subAdminPass && subAdminPass === plot.sub_admin_pass;
-      const tributes = isSubAdmin
-        ? await sql`SELECT * FROM garden_tributes WHERE memorial_id = ${memorialId} ORDER BY created_at ASC`
-        : await sql`SELECT * FROM garden_tributes WHERE memorial_id = ${memorialId} AND status = 'approved' ORDER BY created_at ASC`;
+      let tribQuery = supabase
+        .from('garden_tributes')
+        .select('*')
+        .eq('memorial_id', memorialId)
+        .order('created_at', { ascending: true });
+
+      if (!isSubAdmin) {
+        tribQuery = tribQuery.eq('status', 'approved');
+      }
+
+      const { data: tributes, error: tribErr } = await tribQuery;
+      if (tribErr) throw tribErr;
 
       const { sub_admin_pass, ...safePlot } = plot;
       return Response.json({
         plot: safePlot,
-        tributes,
+        tributes: tributes || [],
         isSubAdmin,
         claimPasscode: (justCreated || url.searchParams.get('claim') === '1') ? sub_admin_pass : undefined
       });
@@ -116,7 +118,13 @@ export default async (req) => {
 
     if (req.method === 'POST') {
       if (!memorialId) return Response.json({ error: 'Memorial ID required' }, { status: 400 });
-      const [plot] = await sql`SELECT * FROM garden_plots WHERE memorial_id = ${memorialId}`;
+
+      const { data: plot } = await supabase
+        .from('garden_plots')
+        .select('*')
+        .eq('memorial_id', memorialId)
+        .maybeSingle();
+
       if (!plot) return Response.json({ error: 'Plot not found' }, { status: 404 });
 
       const body = await req.json();
@@ -126,22 +134,27 @@ export default async (req) => {
         const author = (body.author || 'A Loving Friend').slice(0, 80);
         const message = (body.message || '').trim().slice(0, 500);
         if (!message) return Response.json({ error: 'Message required' }, { status: 400 });
+
         const status = isSubAdmin ? 'approved' : 'pending';
-        await sql`
-          INSERT INTO garden_tributes (memorial_id, author, message, status)
-          VALUES (${memorialId}, ${author}, ${message}, ${status})
-        `;
+        const { error } = await supabase.from('garden_tributes').insert({
+          memorial_id: memorialId,
+          author,
+          message,
+          status
+        });
+        if (error) throw error;
         return Response.json({ ok: true, status });
       }
 
       if (body.action === 'light_candle') {
-        const [updated] = await sql`
-          UPDATE garden_plots
-          SET candle_count = candle_count + 1
-          WHERE memorial_id = ${memorialId}
-          RETURNING candle_count
-        `;
-        return Response.json({ ok: true, candle_count: updated.candle_count });
+        const nextCount = (plot.candle_count || 1) + 1;
+        const { error } = await supabase
+          .from('garden_plots')
+          .update({ candle_count: nextCount })
+          .eq('memorial_id', memorialId);
+
+        if (error) throw error;
+        return Response.json({ ok: true, candle_count: nextCount });
       }
 
       if (body.action === 'verify_subadmin') {
@@ -152,35 +165,48 @@ export default async (req) => {
       if (!isSubAdmin) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
       if (body.action === 'update_headstone') {
-        await sql`
-          UPDATE garden_plots
-          SET title = ${body.title}, full_name = ${body.full_name}, dates = ${body.dates}, epitaph = ${body.epitaph}
-          WHERE memorial_id = ${memorialId}
-        `;
+        const { error } = await supabase
+          .from('garden_plots')
+          .update({
+            title: body.title,
+            full_name: body.full_name,
+            dates: body.dates,
+            epitaph: body.epitaph
+          })
+          .eq('memorial_id', memorialId);
+
+        if (error) throw error;
         return Response.json({ ok: true });
       }
 
       if (body.action === 'update_portrait') {
-        await sql`
-          UPDATE garden_plots
-          SET portrait_url = ${body.portrait_url ?? plot.portrait_url}, portrait_style = ${body.portrait_style ?? plot.portrait_style}
-          WHERE memorial_id = ${memorialId}
-        `;
+        const { error } = await supabase
+          .from('garden_plots')
+          .update({
+            portrait_url: body.portrait_url ?? plot.portrait_url,
+            portrait_style: body.portrait_style ?? plot.portrait_style
+          })
+          .eq('memorial_id', memorialId);
+
+        if (error) throw error;
         return Response.json({ ok: true });
       }
 
       if (body.action === 'moderate_tribute') {
         if (body.decision === 'approve') {
-          await sql`
-            UPDATE garden_tributes
-            SET status = 'approved'
-            WHERE id = ${body.id} AND memorial_id = ${memorialId}
-          `;
+          const { error } = await supabase
+            .from('garden_tributes')
+            .update({ status: 'approved' })
+            .eq('id', body.id)
+            .eq('memorial_id', memorialId);
+          if (error) throw error;
         } else {
-          await sql`
-            DELETE FROM garden_tributes
-            WHERE id = ${body.id} AND memorial_id = ${memorialId}
-          `;
+          const { error } = await supabase
+            .from('garden_tributes')
+            .delete()
+            .eq('id', body.id)
+            .eq('memorial_id', memorialId);
+          if (error) throw error;
         }
         return Response.json({ ok: true });
       }
@@ -191,5 +217,3 @@ export default async (req) => {
     return Response.json({ error: err.message }, { status: 500 });
   }
 };
-
-
