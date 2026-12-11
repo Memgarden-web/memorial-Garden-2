@@ -1,0 +1,8 @@
+{
+  "name": "sweetsolace-memorial-garden-2",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@netlify/database": "^0.1.0"
+  }
+}

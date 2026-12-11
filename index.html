@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sweet Solace — Memorial Garden Plot</title>
+  <link rel="preconnect" href="https://googleapis.com">
+  <link rel="preconnect" href="https://gstatic.com" crossorigin>
+  <link href="https://googleapis.com" rel="stylesheet">
+  <style>
+    :root { --bg:#0e1310; --panel:rgba(16,22,18,.92); --gold:#d4af37; --goldL:#f5e6b3; --txt:#f6f6f2; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { background:var(--bg); color:var(--txt); font-family:'Inter',sans-serif; height:100vh; width:100vw; overflow:hidden; user-select:none; }
+
+    .hud-top, .hud-bottom {
+      position:fixed; left:50%; transform:translateX(-50%); z-index:120;
+      background:var(--panel); backdrop-filter:blur(12px);
+      border:1px solid rgba(212,175,55,.4); border-radius:999px;
+      padding:6px 14px; display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:7px;
+      max-width:96vw; box-shadow:0 12px 32px rgba(0,0,0,.6);
+    }
+    .hud-top { top:12px; }
+    .hud-bottom { bottom:14px; border-color:rgba(255,255,255,.18); }
+    .admin-only { display:none; }
+
+    .btn {
+      background:rgba(255,255,255,.09); color:var(--txt); border:1px solid rgba(255,255,255,.18);
+      padding:6px 12px; border-radius:999px; font-size:.78rem; cursor:pointer; transition:.2s;
+      display:inline-flex; align-items:center; gap:5px; white-space:nowrap; text-decoration:none;
+    }
+    .btn:hover { background:rgba(212,175,55,.24); border-color:var(--gold); }
+    .btn.active { background:rgba(212,175,55,.32); border-color:var(--goldL); color:var(--goldL); }
+    .btn-gold { background:linear-gradient(135deg,#c79c26,#946f14); border-color:var(--goldL); color:#fff; font-weight:500; }
+    .badge { background:#d9534f; color:#fff; font-size:.68rem; font-weight:700; padding:1px 6px; border-radius:999px; }
+
+    .viewport { width:100vw; height:100vh; display:flex; align-items:center; justify-content:center; perspective:1400px; cursor:grab; touch-action:none; }
+    .viewport:active { cursor:grabbing; }
+    .camera-rig { width:100%; max-width:1750px; aspect-ratio:16/9; transform-style:preserve-3d; will-change:transform; transition:transform .65s cubic-bezier(.22,1,.36,1); }
+    .camera-rig.dragging { transition:none; }
+
+    .scene {
+      position:relative; width:100%; height:100%; border-radius:10px; overflow:hidden;
+      box-shadow:0 30px 80px rgba(0,0,0,.75); container-type:inline-size;
+      background:radial-gradient(circle at 50% 35%,#4b6944 0%,#243622 65%,#162215 100%);
+    }
+    .scene-bg { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+
+    /* 1. HEADSTONE */
+    .headstone-overlay {
+      position:absolute; left:22%; top:32.8%; width:9.8%; height:25.5%; padding:1cqw .65cqw;
+      display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center;
+      background:rgba(242,240,235,.2); border-radius:2px; transition:.25s;
+    }
+    .headstone-overlay.unlocked { cursor:text; background:rgba(255,255,255,.36); box-shadow:inset 0 0 0 1.5px rgba(212,175,55,.85); }
+    .engraved-box {
+      width:100%; height:100%; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:.5cqw;
+      font-family:'Cinzel',serif; color:#3a3732; outline:none; user-select:text;
+      text-shadow:0 1px 0 rgba(255,255,255,.9), 0 -.6px .6px rgba(22,20,16,.55);
+    }
+    .eng-title { font-size:.75cqw; letter-spacing:.11em; text-transform:uppercase; opacity:.85; }
+    .eng-name { font-size:1.18cqw; font-weight:700; line-height:1.16; }
+    .eng-dates { font-size:.8cqw; font-weight:600; letter-spacing:.06em; }
+    .eng-epi { font-family:'Cormorant Garamond',serif; font-style:italic; font-size:.9cqw; line-height:1.24; }
+
+    /* 2. SCROLL PLAQUE */
+    .scroll-overlay {
+      position:absolute; left:44.3%; top:43.3%; width:10.6%; height:14.2%;
+      transform:perspective(700px) rotateX(22deg); display:flex; flex-direction:column; justify-content:space-between;
+      padding:.42cqw .52cqw; border-radius:3px; background:rgba(245,236,220,.24);
+    }
+    .tribute-feed {
+      flex:1; overflow-y:auto; padding-right:3px; font-family:'Cormorant Garamond',serif; color:#2f2418;
+      text-shadow:0 1px 0 rgba(255,255,255,.7); display:flex; flex-direction:column; gap:.42cqw;
+    }
+    .tribute-feed::-webkit-scrollbar { width:4px; }
+    .tribute-feed::-webkit-scrollbar-thumb { background:rgba(110,86,54,.6); border-radius:4px; }
+    .tribute-item { border-bottom:1px dashed rgba(110,86,54,.35); padding-bottom:.32cqw; font-size:.84cqw; line-height:1.2; }
+    .tribute-author { display:block; font-family:'Cinzel',serif; font-size:.62cqw; font-weight:700; color:#5c4528; margin-top:.12cqw; }
+    .add-tribute-btn {
+      margin-top:.25cqw; align-self:center; background:rgba(92,69,40,.9); color:#fdf8ee;
+      border:1px solid rgba(255,245,220,.55); border-radius:999px; font-size:.62cqw; padding:.2cqw .6cqw; cursor:pointer;
+    }
+
+    /* 3. PORTRAIT FRAME */
+    .portrait-overlay {
+      position:absolute; left:69.2%; top:21.6%; width:10.6%; height:29.8%;
+      transform:perspective(900px) rotateX(0deg) rotateY(-6deg) rotateZ(0deg);
+      transform-origin:center center; overflow:hidden; display:flex; align-items:center; justify-content:center;
+      background:rgba(235,226,210,.22); box-shadow:inset 0 0 18px rgba(0,0,0,.35);
+    }
+    .portrait-overlay.unlocked { cursor:pointer; outline:1.5px dashed rgba(212,175,55,.85); }
+    .portrait-img { width:100%; height:100%; object-fit:cover; display:none; filter:contrast(1.02) sepia(.06); }
+    .portrait-placeholder {
+      text-align:center; padding:.7cqw; color:#4f4639; font-family:'Cinzel',serif; font-size:.78cqw;
+      background:rgba(255,252,245,.75); border:1px dashed rgba(92,74,50,.6); border-radius:6px; margin:.7cqw;
+    }
+
+    /* 4. TALLER ANIMATED CANDLE */
+    .candle-spot { position:absolute; left:48.0%; top:60.5%; width:4.2%; display:flex; flex-direction:column; align-items:center; cursor:pointer; z-index:15; }
+    .candle-glow { position:absolute; top:-2.2cqw; width:6.0cqw; height:6.0cqw; border-radius:50%; background:radial-gradient(circle,rgba(255,215,100,.78) 0%,rgba(255,155,30,.22) 45%,rgba(255,140,0,0) 72%); opacity:0; transition:opacity .5s ease; pointer-events:none; }
+    .candle-spot.lit .candle-glow { opacity:1; animation:pulseGlow 2.2s infinite ease-in-out; }
+    .candle-wick { width:.14cqw; height:.35cqw; background:#2b2118; margin-bottom:-.05cqw; }
+    .candle-flame-wrap { position:relative; width:.85cqw; height:1.55cqw; opacity:0; transform:scale(.6); transform-origin:bottom center; transition:opacity .35s ease, transform .35s ease; }
+    .candle-spot.lit .candle-flame-wrap { opacity:1; transform:scale(1); animation:flicker 1.35s infinite alternate ease-in-out; }
+    .flame-outer { position:absolute; inset:0; background:radial-gradient(ellipse at 50% 75%, #fff9d6 10%, #ffbe2e 55%, #ff6a00 95%); border-radius:50% 50% 42% 42% / 65% 65% 35% 35%; box-shadow:0 0 12px #ffae00, 0 0 24px rgba(255,140,0,.75); }
+    .flame-inner { position:absolute; bottom:12%; left:26%; width:48%; height:55%; background:radial-gradient(ellipse at bottom, #ffffff 30%, #ffe680 90%); border-radius:50% 50% 40% 40%; animation:innerDance .9s infinite alternate ease-in-out; }
+    .candle-pillar { width:1.75cqw; height:3.6cqw; background:linear-gradient(90deg,#dfd6be 0%,#fffdf8 42%,#ede5cf 75%,#c7baa0 100%); border-radius:3px 3px 4px 4px; box-shadow:0 6px 14px rgba(0,0,0,.55); border-top:2px solid #fffef9; }
+    .candle-label { margin-top:.3cqw; background:rgba(16,22,18,.88); color:var(--goldL); font-size:.66cqw; padding:.18cqw .52cqw; border-radius:999px; border:1px solid rgba(212,175,55,.5); white-space:nowrap; }
+
+    @keyframes flicker { 0%{transform:scale(1,1) rotate(-2.5deg)} 50%{transform:scale(1.04,.94) rotate(1.5deg)} 100%{transform:scale(.96,1.07) rotate(-1.5deg)} }
+    @keyframes innerDance { 0%{transform:scaleY(.92)} 100%{transform:scaleY(1.08)} }
+    @keyframes pulseGlow { 0%,100%{transform:scale(1);opacity:.85} 50%{transform:scale(1.22);opacity:1} }
+
+    /* CALIBRATOR, DIRECTORY & MODALS */
+    .cal-drawer { position:fixed; right:16px; top:64px; z-index:160; width:285px; background:var(--panel); backdrop-filter:blur(12px); border:1px solid var(--gold); border-radius:14px; padding:14px; display:none; font-size:.76rem; box-shadow:0 18px 45px rgba(0,0,0,.65); }
+    .cal-drawer.open { display:block; }
+    .cal-drawer h4 { font-family:'Cinzel',serif; color:var(--goldL); margin-bottom:8px; font-size:.88rem; }
+    .cal-row { display:grid; grid-template-columns:68px 1fr 42px; align-items:center; gap:6px; margin-bottom:6px; }
+    .cal-row input[type=range] { width:100%; accent-color:var(--gold); }
+
+    .modal-backdrop { position:fixed; inset:0; background:rgba(8,12,9,.82); backdrop-filter:blur(6px); display:none; align-items:center; justify-content:center; z-index:200; padding:16px; }
+    .modal-backdrop.open { display:flex; }
+    .modal-card { background:#18201a; border:1px solid rgba(212,175,55,.5); border-radius:14px; width:100%; max-width:460px; max-height:85vh; overflow-y:auto; padding:20px; }
+    .modal-card h3 { font-family:'Cinzel',serif; color:var(--goldL); margin-bottom:6px; }
+    .modal-card p { font-size:.83rem; color:#c8d0c8; margin-bottom:12px; }
+    .form-group { margin-bottom:12px; }
+    .form-group label { display:block; font-size:.78rem; margin-bottom:4px; }
+
+    .form-group input, .form-group textarea { width:100%; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.22); border-radius:8px; padding:8px 10px; color:#fff; font-family:inherit; }
+    .mod-item { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14); border-radius:8px; padding:10px; margin-bottom:8px; font-size:.83rem; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+    .toast { position:fixed; bottom:62px; left:50%; transform:translateX(-50%); background:rgba(20,28,22,.96); border:1px solid var(--gold); color:var(--goldL); padding:8px 16px; border-radius:999px; font-size:.8rem; z-index:250; display:none; }
+  </style>
+</head>
+
+<body>
+  <header class="hud-top">
+    <a class="btn" id="backWallBtn" href="https://sweetsolace.netlify.app/">🕊️ Sweet Solace</a>
+    <button class="btn" onclick="openDirectory()">🌿 Garden Plots</button>
+    <button class="btn btn-gold" onclick="openTributeModal()">✍️ Leave a Tribute</button>
+    <button class="btn" id="candleBtn" onclick="lightCandle()">🕯️ Light Candle (<span id="candleTopCount">1</span>)</button>
+    <button class="btn" id="musicBtn" onclick="toggleMusic()">🎵 Music: Off</button>
+
+    <button class="btn admin-only" onclick="toggleCalDrawer()">🎛️ Portrait Fit</button>
+    <button class="btn admin-only" id="modQueueBtn" onclick="openModModal()">
+      🛡️ Pending <span class="badge" id="pendingBadge">0</span>
+    </button>
+
+    <button class="btn" id="adminBtn" onclick="handleAdminClick()">🔒 Host Lock</button>
+  </header>
+
+  <main class="viewport" id="viewport">
+    <div class="camera-rig" id="cameraRig">
+      <div class="scene">
+        <img id="sceneBg" class="scene-bg" src="memorial-bg.jpg" alt="Memorial Plot" />
+
+        <section id="headstoneBox" class="headstone-overlay">
+          <div id="engravedBox" class="engraved-box" spellcheck="false">
+            <div class="eng-title" id="engTitle">In Loving Celebration</div>
+            <div class="eng-name" id="engName">LOADING MEMORIAL...</div>
+            <div class="eng-dates" id="engDates"></div>
+            <div class="eng-epi" id="engEpi"></div>
+          </div>
+        </section>
+
+        <section class="scroll-overlay">
+          <div id="tributeFeed" class="tribute-feed"></div>
+          <button class="add-tribute-btn" onclick="openTributeModal()">+ Add Tribute</button>
+        </section>
+
+        <section id="portraitBox" class="portrait-overlay" onclick="handlePortraitClick()">
+          <img id="portraitImg" class="portrait-img" alt="Portrait" />
+          <div id="portraitPlaceholder" class="portrait-placeholder">Memorial<br/>Portrait</div>
+          <input type="file" id="portraitUpload" accept="image/*" hidden />
+        </section>
+
+        <div id="candleSpot" class="candle-spot" onclick="lightCandle()" title="Light a celebratory candle">
+          <div class="candle-glow"></div>
+          <div class="candle-flame-wrap">
+            <div class="flame-outer"></div>
+            <div class="flame-inner"></div>
+          </div>
+          <div class="candle-wick"></div>
+          <div class="candle-pillar"></div>
+          <span class="candle-label">🕯️ <span id="candleLabelCount">1</span></span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <nav class="hud-bottom">
+    <button class="btn active" onclick="focusView('overview', this)">🌿 Full Plot</button>
+    <button class="btn" onclick="focusView('headstone', this)">🪦 Headstone</button>
+    <button class="btn" onclick="focusView('scroll', this)">📜 Scroll</button>
+    <button class="btn" onclick="focusView('portrait', this)">🖼️ Portrait</button>
+  </nav>
+
+  <aside id="calDrawer" class="cal-drawer">
+    <h4>Portrait Frame Fit & 3D Tilt</h4>
+    <div class="cal-row"><span>Left (%)</span><input type="range" id="pLeft" min="60" max="80" step="0.1" value="69.2" oninput="updatePortraitTransform()"><span id="vLeft">69.2</span></div>
+    <div class="cal-row"><span>Top (%)</span><input type="range" id="pTop" min="15" max="35" step="0.1" value="21.6" oninput="updatePortraitTransform()"><span id="vTop">21.6</span></div>
+    <div class="cal-row"><span>Width (%)</span><input type="range" id="pWidth" min="6" max="18" step="0.1" value="10.6" oninput="updatePortraitTransform()"><span id="vWidth">10.6</span></div>
+    <div class="cal-row"><span>Height (%)</span><input type="range" id="pHeight" min="20" max="42" step="0.1" value="29.8" oninput="updatePortraitTransform()"><span id="vHeight">29.8</span></div>
+    <div class="cal-row"><span>Rotate X</span><input type="range" id="pRotX" min="-25" max="25" step="0.5" value="0" oninput="updatePortraitTransform()"><span id="vRotX">0°</span></div>
+    <div class="cal-row"><span>Rotate Y</span><input type="range" id="pRotY" min="-25" max="25" step="0.5" value="-6" oninput="updatePortraitTransform()"><span id="vRotY">-6°</span></div>
+    <div class="cal-row"><span>Rotate Z</span><input type="range" id="pRotZ" min="-15" max="15" step="0.5" value="0" oninput="updatePortraitTransform()"><span id="vRotZ">0°</span></div>
+    <div style="display:flex; justify-content:space-between; margin-top:10px; gap:6px;">
+      <button class="btn btn-gold" onclick="savePortraitFit()">💾 Save Fit</button>
+      <button class="btn" onclick="toggleCalDrawer()">Close</button>
+    </div>
+  </aside>
+
+  <div id="tributeModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>Leave a Tribute on the Scroll</h3>
+      <p id="tributeNotice">Your message will appear once approved by the memorial host.</p>
+      <div class="form-group"><label>Your Name</label><input type="text" id="visitorName" placeholder="e.g., Clara & Family" /></div>
+      <div class="form-group"><label>Message</label><textarea id="visitorMessage" rows="3" placeholder="Share a favorite memory..."></textarea></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn" onclick="closeModal('tributeModal')">Cancel</button>
+        <button class="btn btn-gold" onclick="submitTribute()">Send Tribute</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="adminLoginModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>Memorial Host Unlock</h3>
+      <p>Enter your Plot Passcode (e.g. <strong>MEM-1234</strong>) to customize this headstone, fit the portrait, or approve tributes.</p>
+      <div class="form-group"><input type="password" id="adminPassInput" placeholder="Enter Plot Passcode" /></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn" onclick="closeModal('adminLoginModal')">Cancel</button>
+        <button class="btn btn-gold" onclick="verifyAdmin()">Unlock Plot</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>Pending Tributes</h3>
+      <div id="modList"></div>
+      <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+        <button class="btn" onclick="closeModal('modModal')">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="dirModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🌿 Sweet Solace Memorial Garden</h3>
+      <p>Select a memorial plot to visit, or open any memorial on Sweet Solace and click <strong>Go to Garden</strong>.</p>
+      <div id="dirList"></div>
+      <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+        <button class="btn" onclick="closeModal('dirModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const memorialId = (params.get('memorial') || '').trim();
+    const isClaim = params.get('claim') === '1';
+    const API_BASE = '/.netlify/functions/memorial';
+
+    let subAdminPass = sessionStorage.getItem('garden_pass_' + memorialId) || '';
+    let isSubAdmin = false;
+    let candleCount = 1;
+    let candleLitThisVisit = sessionStorage.getItem('garden_lit_' + memorialId) === 'true';
+    let allTributes = [];
+
+    if (memorialId) {
+      document.getElementById('backWallBtn').href = 'https://netlify.app' + encodeURIComponent(memorialId);
+    }
+
+    if (candleLitThisVisit) {
+      document.getElementById('candleSpot').classList.add('lit');
+      document.getElementById('candleBtn').classList.add('active');
+    }
+
+    /* WALK-AROUND 3D PARALLAX, PAN & ZOOM */
+    const viewport = document.getElementById('viewport'), rig = document.getElementById('cameraRig');
+    let cam = { scale: 1, x: 0, y: 0, rotX: 0, rotY: 0 }, dragging = false, sx = 0, sy = 0, pinchD = 0, initS = 1;
+
+    function applyCam() {
+      rig.style.transform = 'translate3d(' + cam.x + 'px,' + cam.y + 'px,0) scale(' + cam.scale + ') rotateX(' + cam.rotX + 'deg) rotateY(' + cam.rotY + 'deg)';
+    }
+
+    viewport.addEventListener('mousemove', e => {
+      if (dragging) { cam.x = e.clientX - sx; cam.y = e.clientY - sy; applyCam(); return; }
+      cam.rotY = ((e.clientX / window.innerWidth) - 0.5) * 6;
+      cam.rotX = -((e.clientY / window.innerHeight) - 0.5) * 4;
+      applyCam();
+    });
+    viewport.addEventListener('mousedown', e => {
+      if (e.target.closest('button,a,input,textarea,[contenteditable="true"],.tribute-feed')) return;
+      dragging = true; rig.classList.add('dragging'); sx = e.clientX - cam.x; sy = e.clientY - cam.y;
+    });
+    window.addEventListener('mouseup', () => { dragging = false; rig.classList.remove('dragging'); });
+    viewport.addEventListener('wheel', e => {
+      if (e.target.closest('.tribute-feed')) return;
+      e.preventDefault();
+      cam.scale = Math.min(3.4, Math.max(1, cam.scale + (e.deltaY > 0 ? -0.18 : 0.18)));
+      if (cam.scale === 1) { cam.x = 0; cam.y = 0; }
+      applyCam();
+    }, { passive: false });
+
+    viewport.addEventListener('touchstart', e => {
+      if (e.target.closest('button,a,input,textarea,[contenteditable="true"],.tribute-feed')) return;
+      rig.classList.add('dragging');
+      if (e.touches.length === 1) { dragging = true; sx = e.touches[0].clientX - cam.x; sy = e.touches[0].clientY - cam.y; }
+      else if (e.touches.length === 2) {
+        dragging = false;
+        pinchD = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        initS = cam.scale;
+      }
+    }, { passive: true });
+    viewport.addEventListener('touchmove', e => {
+      if (e.touches.length === 1 && dragging) { cam.x = e.touches[0].clientX - sx; cam.y = e.touches[0].clientY - sy; applyCam(); }
+      else if (e.touches.length === 2) {
+        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        cam.scale = Math.min(3.4, Math.max(1, initS * (d / pinchD))); applyCam();
+      }
+    }, { passive: true });
+    viewport.addEventListener('touchend', () => { dragging = false; rig.classList.remove('dragging'); });
+
+    function focusView(t, btn) {
+      document.querySelectorAll('.hud-bottom .btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const w = rig.offsetWidth, h = rig.offsetHeight;
+      if (t === 'overview') cam = { scale: 1, x: 0, y: 0, rotX: 0, rotY: 0 };
+      if (t === 'headstone') cam = { scale: 2.35, x: w * 0.54, y: h * 0.12, rotX: 0, rotY: 4 };
+      if (t === 'scroll') cam = { scale: 2.6, x: 0, y: -h * 0.04, rotX: 3, rotY: 0 };
+      if (t === 'portrait') cam = { scale: 2.35, x: -w * 0.56, y: h * 0.28, rotX: 0, rotY: -4 };
+      applyCam();
+    }
+
+    /* API HELPERS */
+    async function api(method = 'GET', body = null, queryOverride = null) {
+      const q = queryOverride !== null ? queryOverride : ('?memorial=' + encodeURIComponent(memorialId) + (isClaim ? '&claim=1' : ''));
+      const headers = { 'Content-Type': 'application/json' };
+      if (subAdminPass) headers['x-subadmin-pass'] = subAdminPass;
+      const res = await fetch(API_BASE + q, { method, headers, body: body ? JSON.stringify(body) : undefined });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    async function sync() {
+      if (!memorialId) {
+        engName.textContent = 'SELECT A MEMORIAL';
+        engEpi.textContent = 'Click Garden Plots above to choose a loved one’s plot.';
+        openDirectory();
+        return;
+      }
+      try {
+        const data = await api('GET');
+        if (data.claimPasscode && !subAdminPass) {
+          subAdminPass = data.claimPasscode;
+          sessionStorage.setItem('garden_pass_' + memorialId, subAdminPass);
+          toast('Your Host Passcode is ' + subAdminPass + ' — save it to customize your plot!');
+        }
+        isSubAdmin = !!data.isSubAdmin;
+        updateAdminUI();
+
+        if (data.plot) {
+          document.title = data.plot.full_name + ' — Memorial Garden Plot';
+          if (document.activeElement !== engravedBox) {
+            engTitle.textContent = data.plot.title;
+            engName.textContent = data.plot.full_name;
+            engDates.textContent = data.plot.dates;
+            engEpi.textContent = data.plot.epitaph;
+          }
+          if (data.plot.portrait_url) showPortrait(data.plot.portrait_url);
+          if (data.plot.portrait_style) portraitBox.style.cssText = data.plot.portrait_style;
+          candleCount = data.plot.candle_count || 1;
+          updateCandles();
+        }
+        if (Array.isArray(data.tributes)) {
+          allTributes = data.tributes;
+          renderTributes();
+        }
+      } catch (err) {
+        engName.textContent = 'PLOT UNAVAILABLE';
+        engEpi.textContent = err.message;
+      }
+    }
+
+    /* DIRECTORY */
+    async function openDirectory() {
+      document.getElementById('dirModal').classList.add('open');
+      const listEl = document.getElementById('dirList');
+      listEl.textContent = 'Loading Garden plots...';
+      try {
+        const data = await api('GET', null, '');
+        listEl.innerHTML = '';
+        if (!data.plots || !data.plots.length) {
+          listEl.textContent = 'No plots initialized yet. Open any memorial on Sweet Solace and click Go to Garden.';
+          return;
+        }
+        data.plots.forEach(p => {
+          const row = document.createElement('div');
+          row.className = 'mod-item';
+          const info = document.createElement('div');
+          const b = document.createElement('strong');
+          b.textContent = p.full_name;
+          const sub = document.createElement('div');
+          sub.textContent = p.dates + ' · 🕯️ ' + p.candle_count;
+          info.append(b, sub);
+
+          const link = document.createElement('a');
+          link.className = 'btn btn-gold';
+          link.href = '?memorial=' + encodeURIComponent(p.memorial_id);
+          link.textContent = 'Visit Plot';
+          row.append(info, link);
+          listEl.appendChild(row);
+        });
+      } catch {
+        listEl.textContent = 'Unable to load directory right now.';
+      }
+    }
+
+    /* TRIBUTES & MODERATION */
+    function renderTributes() {
+      const feed = document.getElementById('tributeFeed');
+      feed.innerHTML = '';
+      allTributes.filter(t => t.status === 'approved').forEach(t => {
+        const div = document.createElement('div');
+        div.className = 'tribute-item';
+        const msg = document.createElement('div');
+        msg.textContent = '“' + t.message + '”';
+        const auth = document.createElement('span');
+        auth.className = 'tribute-author';
+        auth.textContent = '— ' + t.author;
+        div.append(msg, auth);
+        feed.appendChild(div);
+      });
+      const pending = allTributes.filter(t => t.status === 'pending');
+      document.getElementById('pendingBadge').textContent = pending.length;
+      if (isSubAdmin) renderModList();
+    }
+
+    function openTributeModal() { document.getElementById('tributeModal').classList.add('open'); }
+    async function submitTribute() {
+      const author = document.getElementById('visitorName').value.trim() || 'A Loving Friend';
+      const message = document.getElementById('visitorMessage').value.trim();
+      if (!message) return;
+      try {
+        const res = await api('POST', { action: 'add_tribute', author, message });
+        toast(res.status === 'approved' ? 'Tribute inscribed on the scroll!' : 'Sent for host approval.');
+        await sync();
+      } catch (e) {
+        toast(e.message);
+      }
+      document.getElementById('visitorName').value = '';
+      document.getElementById('visitorMessage').value = '';
+      closeModal('tributeModal');
+    }
+
+    /* SUB-ADMIN UNLOCK & CUSTOMIZATION */
+    function handleAdminClick() {
+      if (isSubAdmin) {
+        isSubAdmin = false; subAdminPass = '';
+        sessionStorage.removeItem('garden_pass_' + memorialId);
+        document.getElementById('calDrawer').classList.remove('open');
+        updateAdminUI(); toast('Plot locked.');
+      } else {
+        document.getElementById('adminLoginModal').classList.add('open');
+      }
+    }
+
+    async function verifyAdmin() {
+      const pass = document.getElementById('adminPassInput').value.trim();
+      if (!pass) return;
+      subAdminPass = pass;
+      try {
+        await api('POST', { action: 'verify_subadmin' });
+        isSubAdmin = true;
+        sessionStorage.setItem('garden_pass_' + memorialId, pass);
+        closeModal('adminLoginModal');
+        updateAdminUI();
+        await sync();
+        toast('Host mode unlocked.');
+
+      } catch {
+        subAdminPass = '';
+        toast('Incorrect Plot Passcode.');
+      }
+    }
+
+    function updateAdminUI() {
+      adminBtn.textContent = isSubAdmin ? '🔓 Host Unlocked' : '🔒 Host Lock';
+      adminBtn.classList.toggle('active', isSubAdmin);
+      document.querySelectorAll('.admin-only').forEach(el => { el.style.display = isSubAdmin ? 'inline-flex' : 'none'; });
+      headstoneBox.classList.toggle('unlocked', isSubAdmin);
+      portraitBox.classList.toggle('unlocked', isSubAdmin);
+      if (isSubAdmin) engravedBox.setAttribute('contenteditable', 'true');
+      else engravedBox.removeAttribute('contenteditable');
+    }
+
+    let saveT;
+    engravedBox.addEventListener('input', () => {
+      if (!isSubAdmin) return;
+      clearTimeout(saveT);
+      saveT = setTimeout(async () => {
+        try {
+          await api('POST', {
+            action: 'update_headstone', title: engTitle.textContent.trim(),
+            full_name: engName.textContent.trim(), dates: engDates.textContent.trim(), epitaph: engEpi.textContent.trim()
+          });
+          toast('Headstone saved.');
+        } catch {}
+      }, 900);
+    });
+
+    function toggleCalDrawer() { document.getElementById('calDrawer').classList.toggle('open'); }
+    function updatePortraitTransform() {
+      const l = pLeft.value, t = pTop.value, w = pWidth.value, h = pHeight.value;
+      const rx = pRotX.value, ry = pRotY.value, rz = pRotZ.value;
+      vLeft.textContent = l; vTop.textContent = t; vWidth.textContent = w; vHeight.textContent = h;
+      vRotX.textContent = rx + '°'; vRotY.textContent = ry + '°'; vRotZ.textContent = rz + '°';
+      portraitBox.style.left = l + '%'; portraitBox.style.top = t + '%';
+      portraitBox.style.width = w + '%'; portraitBox.style.height = h + '%';
+      portraitBox.style.transform = 'perspective(900px) rotateX(' + rx + 'deg) rotateY(' + ry + 'deg) rotateZ(' + rz + 'deg)';
+    }
+
+    async function savePortraitFit() {
+      if (!isSubAdmin) return;
+      try {
+        await api('POST', { action: 'update_portrait', portrait_style: portraitBox.style.cssText });
+        toast('Portrait fit saved for all visitors!');
+      } catch (e) { toast(e.message); }
+    }
+
+    function handlePortraitClick() {
+      if (!isSubAdmin) return;
+      document.getElementById('portraitUpload').click();
+    }
+
+    document.getElementById('portraitUpload').addEventListener('change', e => {
+      if (!isSubAdmin) return;
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = ev => {
+        const img = new Image();
+        img.onload = async () => {
+          const c = document.createElement('canvas'), s = Math.min(1, 700 / img.width);
+          c.width = img.width * s; c.height = img.height * s;
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          const url = c.toDataURL('image/jpeg', 0.85);
+          showPortrait(url);
+          try { await api('POST', { action: 'update_portrait', portrait_url: url, portrait_style: portraitBox.style.cssText }); toast('Portrait updated!'); } catch {}
+        };
+        img.src = ev.target.result;
+      };
+      r.readAsDataURL(f);
+    });
+
+    function showPortrait(url) {
+      portraitImg.src = url; portraitImg.style.display = 'block';
+      portraitPlaceholder.style.display = 'none';
+    }
+
+    function openModModal() { renderModList(); document.getElementById('modModal').classList.add('open'); }
+    function renderModList() {
+      const box = document.getElementById('modList');
+      const pending = allTributes.filter(t => t.status === 'pending');
+      box.innerHTML = '';
+      if (!pending.length) { box.textContent = 'No pending tributes.'; return; }
+      pending.forEach(t => {
+        const card = document.createElement('div');
+        card.className = 'mod-item';
+        const info = document.createElement('div');
+        const b = document.createElement('strong'); b.textContent = t.author;
+        const m = document.createElement('div'); m.textContent = '“' + t.message + '”';
+        info.append(b, m);
+
+        const acts = document.createElement('div');
+        acts.style.cssText = 'display:flex;gap:6px;';
+        const b1 = document.createElement('button'); b1.className = 'btn btn-gold'; b1.textContent = '✓'; b1.onclick = () => mod(t.id, 'approve');
+        const b2 = document.createElement('button'); b2.className = 'btn'; b2.textContent = '✕'; b2.onclick = () => mod(t.id, 'reject');
+        acts.append(b1, b2);
+        card.append(info, acts);
+        box.appendChild(card);
+      });
+    }
+
+    async function mod(id, decision) {
+      try { await api('POST', { action: 'moderate_tribute', id, decision }); await sync(); toast(decision === 'approve' ? 'Approved!' : 'Removed.'); }
+      catch (e) { toast(e.message); }
+    }
+
+    function updateCandles() { candleTopCount.textContent = candleCount; candleLabelCount.textContent = candleCount; }
+    async function lightCandle() {
+      if (candleLitThisVisit) { toast('Your celebratory candle is already shining.'); return; }
+      candleLitThisVisit = true;
+      sessionStorage.setItem('garden_lit_' + memorialId, 'true');
+      candleSpot.classList.add('lit'); candleBtn.classList.add('active');
+      candleCount++; updateCandles(); toast('You lit a celebratory candle.');
+      try { const r = await api('POST', { action: 'light_candle' }); if (r.candle_count) { candleCount = r.candle_count; updateCandles(); } } catch {}
+    }
+
+    let actx = null, mInt = null, playing = false;
+    function toggleMusic() {
+      if (playing) { clearInterval(mInt); playing = false; musicBtn.textContent = '🎵 Music: Off'; musicBtn.classList.remove('active'); return; }
+      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      const notes = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 659.25];
+      let step = 0;
+      const play = () => {
+        const o = actx.createOscillator(), g = actx.createGain();
+        o.type = 'sine'; o.frequency.value = notes[step % notes.length]; step += (step % 2 === 0) ? 2 : 1;
+        const now = actx.currentTime;
+        g.gain.setValueAtTime(0.001, now); g.gain.exponentialRampToValueAtTime(0.045, now + 0.35); g.gain.exponentialRampToValueAtTime(0.0001, now + 2.8);
+        o.connect(g); g.connect(actx.destination); o.start(now); o.stop(now + 2.9);
+      };
+      play(); mInt = setInterval(play, 1800); playing = true;
+      musicBtn.textContent = '🎵 Music: On'; musicBtn.classList.add('active');
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = 'none', 3400); }
+
+    sync();
+    if (memorialId) setInterval(sync, 7000);
+  </script>
+</body>
+</html>
