@@ -49,7 +49,6 @@ export default async (req) => {
           m = data.m;
         }
 
-        // Fallback for Sweet Solace's built-in sample memorials
         if (!m) {
           const prettyName = memorialId
             .split('-')
@@ -121,10 +120,17 @@ export default async (req) => {
       const { data: tributes, error: tribErr } = await tribQuery;
       if (tribErr) throw tribErr;
 
+      const { data: catalog } = await supabase
+        .from('garden_music_catalog')
+        .select('id, title, category, mp3_url, is_premium')
+        .eq('is_active', true)
+        .order('sort_order', { ascending: true });
+
       const { sub_admin_pass, ...safePlot } = plot;
       return Response.json({
         plot: safePlot,
         tributes: tributes || [],
+        catalog: catalog || [],
         isSubAdmin,
         claimPasscode: (justCreated || url.searchParams.get('claim') === '1') ? sub_admin_pass : undefined
       });
@@ -200,6 +206,33 @@ export default async (req) => {
             portrait_url: body.portrait_url ?? plot.portrait_url,
             portrait_style: body.portrait_style ?? plot.portrait_style
           })
+          .eq('memorial_id', memorialId);
+
+        if (error) throw error;
+        return Response.json({ ok: true });
+      }
+
+      if (body.action === 'update_music') {
+        const trackId = (body.music_track_id || '').trim();
+        if (trackId) {
+          const { data: validTrack } = await supabase
+            .from('garden_music_catalog')
+            .select('id, is_premium')
+            .eq('id', trackId)
+            .eq('is_active', true)
+            .maybeSingle();
+
+          if (!validTrack) {
+            return Response.json({ error: 'Selected audio track is not in the approved catalog.' }, { status: 400 });
+          }
+          if (validTrack.is_premium) {
+            return Response.json({ error: 'This ambient sound pack is available in the Site Shop.' }, { status: 403 });
+          }
+        }
+
+        const { error } = await supabase
+          .from('garden_plots')
+          .update({ music_track_id: trackId })
           .eq('memorial_id', memorialId);
 
         if (error) throw error;

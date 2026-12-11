@@ -134,13 +134,15 @@
 
 <body>
   <header class="hud-top">
-    <a class="btn" id="backWallBtn" href="https://sweetsolace-memorial-garden-1.netlify.app/">🕊️ Sweet Solace</a>
+    <a class="btn" id="backWallBtn" href="https://netlify.app">🕊️ Sweet Solace</a>
     <button class="btn" onclick="openDirectory()">🌿 Garden Plots</button>
     <button class="btn btn-gold" onclick="openTributeModal()">✍️ Leave a Tribute</button>
     <button class="btn" id="candleBtn" onclick="lightCandle()">🕯️ Light Candle (<span id="candleTopCount">1</span>)</button>
     <button class="btn" id="musicBtn" onclick="toggleMusic()">🎵 Music: Off</button>
 
     <button class="btn admin-only" onclick="toggleCalDrawer()">🎛️ Portrait Fit</button>
+    <button class="btn admin-only" onclick="openMusicModal()">🎼 Plot Music</button>
+    <button class="btn admin-only" id="copyPassBtn" onclick="copyHostPasscode()">🔑 Copy Passcode</button>
     <button class="btn admin-only" id="modQueueBtn" onclick="openModModal()">
       🛡️ Pending <span class="badge" id="pendingBadge">0</span>
     </button>
@@ -209,6 +211,21 @@
     </div>
   </aside>
 
+  <div id="musicModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🎼 Choose Plot Background Music</h3>
+      <p>Select from Sweet Solace’s curated library of licensed celebration music. Ambient nature &amp; sound effects are available in the Site Shop.</p>
+      <div class="form-group">
+        <label for="musicTrackSelect">Approved Library</label>
+        <select id="musicTrackSelect" style="width:100%;background:#232d25;border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:9px 10px;color:#fff;"></select>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn" onclick="closeModal('musicModal')">Cancel</button>
+        <button class="btn btn-gold" onclick="savePlotMusic()">Save Selection</button>
+      </div>
+    </div>
+  </div>
+
   <div id="tributeModal" class="modal-backdrop">
     <div class="modal-card">
       <h3>Leave a Tribute on the Scroll</h3>
@@ -225,7 +242,7 @@
   <div id="adminLoginModal" class="modal-backdrop">
     <div class="modal-card">
       <h3>Memorial Host Unlock</h3>
-      <p>Enter your Plot Passcode (e.g. <strong>MEM-1234</strong>) to customize this headstone, fit the portrait, or approve tributes.</p>
+      <p>Enter your Plot Passcode (e.g. <strong>MEM-1234</strong>) to customize this headstone, fit the portrait, choose music, or approve tributes.</p>
       <div class="form-group"><input type="password" id="adminPassInput" placeholder="Enter Plot Passcode" /></div>
       <div style="display:flex; justify-content:flex-end; gap:8px;">
         <button class="btn" onclick="closeModal('adminLoginModal')">Cancel</button>
@@ -268,12 +285,14 @@
     let candleCount = 1;
     let candleLitThisVisit = sessionStorage.getItem('garden_lit_' + memorialId) === 'true';
     let allTributes = [];
+    let musicCatalog = [];
+    let selectedTrackId = '';
+    let bgAudio = null;
+    let playing = false;
 
-    if (memorialId) {
-      document.getElementById('backWallBtn').href = memorialId
-  ? 'https://sweetsolace-memorial-garden-1.netlify.app/' + encodeURIComponent(memorialId)
-  : 'https://sweetsolace-memorial-garden-1.netlify.app/';
-    }
+    document.getElementById('backWallBtn').href = memorialId
+      ? 'https://netlify.app' + encodeURIComponent(memorialId)
+      : 'https://netlify.app';
 
     if (candleLitThisVisit) {
       document.getElementById('candleSpot').classList.add('lit');
@@ -295,7 +314,7 @@
       applyCam();
     });
     viewport.addEventListener('mousedown', e => {
-      if (e.target.closest('button,a,input,textarea,[contenteditable="true"],.tribute-feed')) return;
+      if (e.target.closest('button,a,input,select,textarea,[contenteditable="true"],.tribute-feed')) return;
       dragging = true; rig.classList.add('dragging'); sx = e.clientX - cam.x; sy = e.clientY - cam.y;
     });
     window.addEventListener('mouseup', () => { dragging = false; rig.classList.remove('dragging'); });
@@ -308,7 +327,7 @@
     }, { passive: false });
 
     viewport.addEventListener('touchstart', e => {
-      if (e.target.closest('button,a,input,textarea,[contenteditable="true"],.tribute-feed')) return;
+      if (e.target.closest('button,a,input,select,textarea,[contenteditable="true"],.tribute-feed')) return;
       rig.classList.add('dragging');
       if (e.touches.length === 1) { dragging = true; sx = e.touches[0].clientX - cam.x; sy = e.touches[0].clientY - cam.y; }
       else if (e.touches.length === 2) {
@@ -360,13 +379,15 @@
         if (data.claimPasscode && !subAdminPass) {
           subAdminPass = data.claimPasscode;
           sessionStorage.setItem('garden_pass_' + memorialId, subAdminPass);
-          toast('Your Host Passcode is ' + subAdminPass + ' — save it to customize your plot!');
+          toast('Your Host Passcode is ' + subAdminPass + ' — click Copy Passcode in the top bar to save it!');
         }
         isSubAdmin = !!data.isSubAdmin;
+        musicCatalog = data.catalog || [];
         updateAdminUI();
 
         if (data.plot) {
           document.title = data.plot.full_name + ' — Memorial Garden Plot';
+          selectedTrackId = data.plot.music_track_id || '';
           if (document.activeElement !== engravedBox) {
             engTitle.textContent = data.plot.title;
             engName.textContent = data.plot.full_name;
@@ -451,15 +472,13 @@
         const res = await api('POST', { action: 'add_tribute', author, message });
         toast(res.status === 'approved' ? 'Tribute inscribed on the scroll!' : 'Sent for host approval.');
         await sync();
-      } catch (e) {
-        toast(e.message);
-      }
+      } catch (e) { toast(e.message); }
       document.getElementById('visitorName').value = '';
       document.getElementById('visitorMessage').value = '';
       closeModal('tributeModal');
     }
 
-    /* SUB-ADMIN UNLOCK & CUSTOMIZATION */
+    /* SUB-ADMIN UNLOCK, PASSCODE COPY & CUSTOMIZATION */
     function handleAdminClick() {
       if (isSubAdmin) {
         isSubAdmin = false; subAdminPass = '';
@@ -483,16 +502,23 @@
         updateAdminUI();
         await sync();
         toast('Host mode unlocked.');
-
       } catch {
         subAdminPass = '';
         toast('Incorrect Plot Passcode.');
       }
     }
 
+    function copyHostPasscode() {
+      if (!subAdminPass) return;
+      navigator.clipboard.writeText(subAdminPass);
+      toast('Host Passcode (' + subAdminPass + ') copied to clipboard!');
+    }
+
     function updateAdminUI() {
       adminBtn.textContent = isSubAdmin ? '🔓 Host Unlocked' : '🔒 Host Lock';
       adminBtn.classList.toggle('active', isSubAdmin);
+      const copyBtn = document.getElementById('copyPassBtn');
+      if (copyBtn) copyBtn.textContent = isSubAdmin ? '🔑 Passcode: ' + subAdminPass : '🔑 Copy Passcode';
       document.querySelectorAll('.admin-only').forEach(el => { el.style.display = isSubAdmin ? 'inline-flex' : 'none'; });
       headstoneBox.classList.toggle('unlocked', isSubAdmin);
       portraitBox.classList.toggle('unlocked', isSubAdmin);
@@ -592,6 +618,62 @@
       catch (e) { toast(e.message); }
     }
 
+    function openMusicModal() {
+      const sel = document.getElementById('musicTrackSelect');
+      sel.innerHTML = '';
+      const noneOpt = document.createElement('option');
+      noneOpt.value = '';
+      noneOpt.textContent = '🔇 No Background Music';
+      sel.appendChild(noneOpt);
+
+      musicCatalog.forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item.id;
+        opt.textContent = item.title + (item.is_premium ? ' 🔒 (Site Shop)' : '');
+        opt.disabled = !!item.is_premium;
+        sel.appendChild(opt);
+      });
+
+      sel.value = selectedTrackId || '';
+      document.getElementById('musicModal').classList.add('open');
+    }
+
+    async function savePlotMusic() {
+      const trackId = document.getElementById('musicTrackSelect').value;
+      try {
+        await api('POST', { action: 'update_music', music_track_id: trackId });
+        selectedTrackId = trackId;
+        if (playing) { toggleMusic(); if (trackId) toggleMusic(); }
+        closeModal('musicModal');
+        toast('Plot music updated!');
+      } catch (e) { toast(e.message); }
+    }
+
+    function toggleMusic() {
+      if (playing) {
+        if (bgAudio) { bgAudio.pause(); bgAudio = null; }
+        playing = false;
+        musicBtn.textContent = '🎵 Music: Off';
+        musicBtn.classList.remove('active');
+        return;
+      }
+
+      const track = musicCatalog.find(t => t.id === selectedTrackId) || musicCatalog.find(t => !t.is_premium);
+      if (!track || !track.mp3_url || track.mp3_url.includes('YOUR-SUPABASE-PROJECT')) {
+        toast('Upload licensed MP3s to garden_music_catalog in Supabase first.');
+        return;
+      }
+
+      bgAudio = new Audio(track.mp3_url);
+      bgAudio.loop = true;
+      bgAudio.volume = 0.35;
+      bgAudio.play().then(() => {
+        playing = true;
+        musicBtn.textContent = '🎵 Music: On';
+        musicBtn.classList.add('active');
+      }).catch(() => toast('Tap Music again to start playback.'));
+    }
+
     function updateCandles() { candleTopCount.textContent = candleCount; candleLabelCount.textContent = candleCount; }
     async function lightCandle() {
       if (candleLitThisVisit) { toast('Your celebratory candle is already shining.'); return; }
@@ -602,24 +684,6 @@
       try { const r = await api('POST', { action: 'light_candle' }); if (r.candle_count) { candleCount = r.candle_count; updateCandles(); } } catch {}
     }
 
-    let actx = null, mInt = null, playing = false;
-    function toggleMusic() {
-      if (playing) { clearInterval(mInt); playing = false; musicBtn.textContent = '🎵 Music: Off'; musicBtn.classList.remove('active'); return; }
-      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-      if (actx.state === 'suspended') actx.resume();
-      const notes = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 659.25];
-      let step = 0;
-      const play = () => {
-        const o = actx.createOscillator(), g = actx.createGain();
-        o.type = 'sine'; o.frequency.value = notes[step % notes.length]; step += (step % 2 === 0) ? 2 : 1;
-        const now = actx.currentTime;
-        g.gain.setValueAtTime(0.001, now); g.gain.exponentialRampToValueAtTime(0.045, now + 0.35); g.gain.exponentialRampToValueAtTime(0.0001, now + 2.8);
-        o.connect(g); g.connect(actx.destination); o.start(now); o.stop(now + 2.9);
-      };
-      play(); mInt = setInterval(play, 1800); playing = true;
-      musicBtn.textContent = '🎵 Music: On'; musicBtn.classList.add('active');
-    }
-
     function closeModal(id) { document.getElementById(id).classList.remove('open'); }
     function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = 'none', 3400); }
 
@@ -628,3 +692,4 @@
   </script>
 </body>
 </html>
+
