@@ -1,8 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
+import crypto from 'node:crypto';
 
 export default async (req) => {
   const supabaseUrl = process.env.SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const siteAdminSecret = (process.env.SITE_ADMIN_PASSCODE || 'SOLACE-ADMIN-2026').trim();
 
   if (!supabaseUrl || !supabaseKey) {
     return Response.json(
@@ -14,24 +16,41 @@ export default async (req) => {
   const supabase = createClient(supabaseUrl, supabaseKey);
   const url = new URL(req.url);
   const memorialId = (url.searchParams.get('memorial') || '').trim();
-  const subAdminPass = (req.headers.get('x-subadmin-pass') || '').trim();
+  const providedPass = (req.headers.get('x-subadmin-pass') || '').trim();
+  const inviteCode = (req.headers.get('x-invite-code') || url.searchParams.get('invite') || '').trim();
   const mainSiteUrl = (process.env.MAIN_SITE_URL || 'https://netlify.app').replace(/\/$/, '');
 
-  try {
-    if (req.method === 'GET') {
-      if (!memorialId) {
-        const { data: list, error } = await supabase
-          .from('garden_plots')
-          .select('memorial_id, full_name, dates, candle_count')
-          .eq('visibility', 'public')
-          .order('created_at', { ascending: false })
-          .limit(40);
+  const isSiteAdmin = !!providedPass && providedPass === siteAdminSecret;
 
+  try {
+    const { data: settings } = await supabase
+      .from('garden_settings')
+      .select('bg_image_url')
+      .eq('id', 1)
+      .maybeSingle();
+
+    if (req.method === 'GET') {
+      // Directory: ONLY public plots (unless Site Admin is viewing)
+      if (!memorialId) {
+        let dirQuery = supabase
+          .from('garden_plots')
+          .select('memorial_id, full_name, dates, candle_count, visibility')
+          .order('created_at', { ascending: false })
+          .limit(50);
+
+        if (!isSiteAdmin) {
+          dirQuery = dirQuery.eq('visibility', 'public');
+        }
+
+        const { data: list, error } = await dirQuery;
         if (error) throw error;
-        return Response.json({ plots: list || [] });
+        return Response.json({
+          plots: list || [],
+          isSiteAdmin,
+          globalBgUrl: settings?.bg_image_url || ''
+        });
       }
 
-      let justCreated = false;
       let { data: plot } = await supabase
         .from('garden_plots')
         .select('*')
@@ -40,32 +59,35 @@ export default async (req) => {
 
       // AUTO-PROVISION FROM SWEET SOLACE ON FIRST VISIT
       if (!plot) {
-        let m = null;
-        let data = {};
         const upstream = await fetch(`${mainSiteUrl}/api/memorials/${encodeURIComponent(memorialId)}`);
 
-        if (upstream.ok) {
-          data = await upstream.json();
-          m = data.m;
+        // Strictly respect privacy on Sweet Solace: if 401/403/404, do NOT expose publicly
+        if (!upstream.ok) {
+          if (upstream.status === 401 || upstream.status === 403) {
+            return Response.json(
+              { lockedPrivate: true, error: 'This memorial is private. An invitation link or Host Passcode is required.' },
+              { status: 403 }
+            );
+          }
+          return Response.json(
+            { error: 'Memorial not found on Sweet Solace. Please open it from your Memorial Wall first.' },
+            { status: 404 }
+          );
         }
 
+        const data = await upstream.json();
+        const m = data.m;
         if (!m) {
-          const prettyName = memorialId
-            .split('-')
-            .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-            .join(' ');
-          m = {
-            name: prettyName,
-            b: 1950,
-            d: 2026,
-            story: 'A beloved presence in the lives of everyone who knew them. Friends and family gather here to share stories and keep their memory shining.',
-            pic: ''
-          };
+          return Response.json({ error: 'Memorial data unavailable.' }, { status: 404 });
         }
 
+        const isPrivateOnWall = !!(m.private || m.isPrivate || m.locked || m.visibility === 'private');
+        const visibility = isPrivateOnWall ? 'private' : 'public';
         const autoPass = `MEM-${Math.floor(1000 + Math.random() * 9000)}`;
-        const dates = `${m.b} — ${m.d}`;
+        const generatedInvite = crypto.randomBytes(3).toString('hex').toUpperCase();
+        const dates = `${m.b || ''} — ${m.d || ''}`.replace(/^ — | — $/g, '');
         const shortEpitaph = (m.story || 'Forever radiant in the hearts of all who knew their joy.').slice(0, 140);
+        const portraitPic = m.pic || m.photo || m.image || m.avatar || '';
         const initialCandles = Math.max(1, Number(data.stats?.c || 1));
 
         const { data: createdPlot, error: insertErr } = await supabase
@@ -73,10 +95,12 @@ export default async (req) => {
           .insert({
             memorial_id: memorialId,
             sub_admin_pass: autoPass,
+            visibility,
+            invite_code: generatedInvite,
             full_name: m.name,
             dates,
             epitaph: '“' + shortEpitaph + '”',
-            portrait_url: m.pic || '',
+            portrait_url: portraitPic,
             candle_count: initialCandles
           })
           .select('*')
@@ -84,7 +108,6 @@ export default async (req) => {
 
         if (insertErr) throw insertErr;
         plot = createdPlot;
-        justCreated = true;
 
         const existingTributes = (data.stats?.t || []).filter(t => !t.pending);
         if (existingTributes.length) {
@@ -106,14 +129,32 @@ export default async (req) => {
         }
       }
 
-      const isSubAdmin = !!subAdminPass && subAdminPass === plot.sub_admin_pass;
+      const isHost = isSiteAdmin || (!!providedPass && providedPass === plot.sub_admin_pass);
+      const hasGuestAccess =
+        plot.visibility === 'public' ||
+        isHost ||
+        (!!plot.invite_code && inviteCode.toUpperCase() === plot.invite_code.toUpperCase());
+
+      // Enforce 3-tier access control: Site Admin, User Admin (Host), or Invited Guest only
+      if (!hasGuestAccess) {
+        return Response.json(
+          {
+            lockedPrivate: true,
+            memorial_id: plot.memorial_id,
+            full_name: plot.full_name,
+            error: 'This Memorial Plot is private. Enter your Guest Invitation Code or Host Passcode to view.'
+          },
+          { status: 403 }
+        );
+      }
+
       let tribQuery = supabase
         .from('garden_tributes')
         .select('*')
         .eq('memorial_id', memorialId)
         .order('created_at', { ascending: true });
 
-      if (!isSubAdmin) {
+      if (!isHost) {
         tribQuery = tribQuery.eq('status', 'approved');
       }
 
@@ -126,17 +167,33 @@ export default async (req) => {
         .eq('is_active', true)
         .order('sort_order', { ascending: true });
 
-      const { sub_admin_pass, ...safePlot } = plot;
+      const { sub_admin_pass, invite_code, ...safePlot } = plot;
       return Response.json({
         plot: safePlot,
         tributes: tributes || [],
         catalog: catalog || [],
-        isSubAdmin,
-        claimPasscode: (justCreated || url.searchParams.get('claim') === '1') ? sub_admin_pass : undefined
+        isSubAdmin: isHost,
+        isSiteAdmin,
+        globalBgUrl: settings?.bg_image_url || '',
+        // Passcode & Invite Code ONLY exposed to authenticated Owner (?claim=1) or unlocked Host/Site Admin
+        claimPasscode: (isHost || url.searchParams.get('claim') === '1') ? sub_admin_pass : undefined,
+        inviteCode: isHost ? invite_code : undefined
       });
     }
 
     if (req.method === 'POST') {
+      const body = await req.json();
+
+      // Site Admin Global Background Image Update
+      if (body.action === 'update_global_bg') {
+        if (!isSiteAdmin) return Response.json({ error: 'Site Admin access required.' }, { status: 401 });
+        const { error } = await supabase
+          .from('garden_settings')
+          .upsert({ id: 1, bg_image_url: body.bg_image_url || '' });
+        if (error) throw error;
+        return Response.json({ ok: true });
+      }
+
       if (!memorialId) return Response.json({ error: 'Memorial ID required' }, { status: 400 });
 
       const { data: plot } = await supabase
@@ -147,15 +204,14 @@ export default async (req) => {
 
       if (!plot) return Response.json({ error: 'Plot not found' }, { status: 404 });
 
-      const body = await req.json();
-      const isSubAdmin = !!subAdminPass && subAdminPass === plot.sub_admin_pass;
+      const isHost = isSiteAdmin || (!!providedPass && providedPass === plot.sub_admin_pass);
 
       if (body.action === 'add_tribute') {
         const author = (body.author || 'A Loving Friend').slice(0, 80);
         const message = (body.message || '').trim().slice(0, 500);
         if (!message) return Response.json({ error: 'Message required' }, { status: 400 });
 
-        const status = isSubAdmin ? 'approved' : 'pending';
+        const status = isHost ? 'approved' : 'pending';
         const { error } = await supabase.from('garden_tributes').insert({
           memorial_id: memorialId,
           author,
@@ -178,11 +234,22 @@ export default async (req) => {
       }
 
       if (body.action === 'verify_subadmin') {
-        if (!isSubAdmin) return Response.json({ error: 'Invalid Sub-Admin Passcode' }, { status: 401 });
-        return Response.json({ ok: true });
+        if (!isHost) return Response.json({ error: 'Invalid Passcode' }, { status: 401 });
+        return Response.json({ ok: true, isSiteAdmin });
       }
 
-      if (!isSubAdmin) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+      if (!isHost) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+
+      if (body.action === 'update_privacy') {
+        const vis = body.visibility === 'private' ? 'private' : 'public';
+        const code = plot.invite_code || crypto.randomBytes(3).toString('hex').toUpperCase();
+        const { error } = await supabase
+          .from('garden_plots')
+          .update({ visibility: vis, invite_code: code })
+          .eq('memorial_id', memorialId);
+        if (error) throw error;
+        return Response.json({ ok: true, visibility: vis, invite_code: code });
+      }
 
       if (body.action === 'update_headstone') {
         const { error } = await supabase
@@ -222,11 +289,9 @@ export default async (req) => {
             .eq('is_active', true)
             .maybeSingle();
 
-          if (!validTrack) {
-            return Response.json({ error: 'Selected audio track is not in the approved catalog.' }, { status: 400 });
-          }
-          if (validTrack.is_premium) {
-            return Response.json({ error: 'This ambient sound pack is available in the Site Shop.' }, { status: 403 });
+          if (!validTrack) return Response.json({ error: 'Track not in approved catalog.' }, { status: 400 });
+          if (validTrack.is_premium && !isSiteAdmin) {
+            return Response.json({ error: 'Available in the Site Shop.' }, { status: 403 });
           }
         }
 

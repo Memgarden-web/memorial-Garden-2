@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Sweet Solace — Memorial Garden Plot</title>
   <link rel="preconnect" href="https://googleapis.com">
-  <link rel="preconnect" href="https://gstatic.com" crossorigin>
-  <link href="https://googleapis.com" rel="stylesheet">
+<link rel="preconnect" href="https://gstatic.com" crossorigin>
+<link href="https://googleapis.com" rel="stylesheet">
   <style>
     :root { --bg:#0e1310; --panel:rgba(16,22,18,.92); --gold:#d4af37; --goldL:#f5e6b3; --txt:#f6f6f2; }
     * { box-sizing:border-box; margin:0; padding:0; }
@@ -125,13 +125,11 @@
     .modal-card p { font-size:.83rem; color:#c8d0c8; margin-bottom:12px; }
     .form-group { margin-bottom:12px; }
     .form-group label { display:block; font-size:.78rem; margin-bottom:4px; }
-
     .form-group input, .form-group textarea { width:100%; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.22); border-radius:8px; padding:8px 10px; color:#fff; font-family:inherit; }
     .mod-item { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14); border-radius:8px; padding:10px; margin-bottom:8px; font-size:.83rem; display:flex; justify-content:space-between; align-items:center; gap:10px; }
     .toast { position:fixed; bottom:62px; left:50%; transform:translateX(-50%); background:rgba(20,28,22,.96); border:1px solid var(--gold); color:var(--goldL); padding:8px 16px; border-radius:999px; font-size:.8rem; z-index:250; display:none; }
   </style>
 </head>
-
 <body>
   <header class="hud-top">
     <a class="btn" id="backWallBtn" href="https://netlify.app">🕊️ Sweet Solace</a>
@@ -140,12 +138,20 @@
     <button class="btn" id="candleBtn" onclick="lightCandle()">🕯️ Light Candle (<span id="candleTopCount">1</span>)</button>
     <button class="btn" id="musicBtn" onclick="toggleMusic()">🎵 Music: Off</button>
 
+    <!-- Host (User Admin) & Site Admin Controls -->
     <button class="btn admin-only" onclick="toggleCalDrawer()">🎛️ Portrait Fit</button>
     <button class="btn admin-only" onclick="openMusicModal()">🎼 Plot Music</button>
+    <button class="btn admin-only" id="privacyBtn" onclick="openPrivacyModal()">🌐 Privacy & Invite</button>
     <button class="btn admin-only" id="copyPassBtn" onclick="copyHostPasscode()">🔑 Copy Passcode</button>
     <button class="btn admin-only" id="modQueueBtn" onclick="openModModal()">
       🛡️ Pending <span class="badge" id="pendingBadge">0</span>
     </button>
+
+    <!-- Site Admin Only: Global Background Image Uploader -->
+    <label class="btn site-admin-only" style="display:none;" title="Site Admin: Change Garden Scene Image">
+      🖼️ Site BG
+      <input type="file" id="globalBgUpload" accept="image/*" hidden />
+    </label>
 
     <button class="btn" id="adminBtn" onclick="handleAdminClick()">🔒 Host Lock</button>
   </header>
@@ -196,6 +202,48 @@
     <button class="btn" onclick="focusView('portrait', this)">🖼️ Portrait</button>
   </nav>
 
+  <!-- Private Plot Gate Modal -->
+  <div id="privateGateModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🔒 Private Memorial Plot</h3>
+      <p id="privateGateMsg">This plot is private. Only the Host, Site Admin, or guests with an invitation code may enter.</p>
+      <div class="form-group">
+        <label>Guest Invitation Code or Host/Admin Passcode</label>
+        <input type="password" id="gateCodeInput" placeholder="Enter Invitation Code or Passcode..." />
+      </div>
+      <div style="display:flex; justify-content:space-between; gap:8px;">
+        <a class="btn" href="https://netlify.app">← Back to Wall</a>
+        <button class="btn btn-gold" onclick="submitGateAccess()">Enter Plot</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Host Privacy & Guest Invite Link Modal -->
+  <div id="privacyModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🌐 Plot Privacy & Guest Invitations</h3>
+      <p>Control who can visit this Memorial Plot. Private plots are hidden from the public Garden directory.</p>
+      <div class="form-group">
+        <label>Visibility</label>
+        <select id="privacySelect" style="width:100%;background:#232d25;border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:9px 10px;color:#fff;">
+          <option value="public">🌍 Public (Listed in Garden Directory)</option>
+          <option value="private">🔒 Private (Invitation Link Only)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Guest Invitation Link</label>
+        <input type="text" id="inviteLinkBox" readonly />
+      </div>
+      <div style="display:flex; justify-content:space-between; gap:8px;">
+        <button class="btn" onclick="copyInviteLink()">📋 Copy Invite Link</button>
+        <div style="display:flex; gap:8px;">
+          <button class="btn" onclick="closeModal('privacyModal')">Cancel</button>
+          <button class="btn btn-gold" onclick="savePrivacySettings()">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <aside id="calDrawer" class="cal-drawer">
     <h4>Portrait Frame Fit & 3D Tilt</h4>
     <div class="cal-row"><span>Left (%)</span><input type="range" id="pLeft" min="60" max="80" step="0.1" value="69.2" oninput="updatePortraitTransform()"><span id="vLeft">69.2</span></div>
@@ -241,12 +289,12 @@
 
   <div id="adminLoginModal" class="modal-backdrop">
     <div class="modal-card">
-      <h3>Memorial Host Unlock</h3>
-      <p>Enter your Plot Passcode (e.g. <strong>MEM-1234</strong>) to customize this headstone, fit the portrait, choose music, or approve tributes.</p>
-      <div class="form-group"><input type="password" id="adminPassInput" placeholder="Enter Plot Passcode" /></div>
+      <h3>Host / Site Admin Unlock</h3>
+      <p>Enter your Plot Host Passcode (<strong>MEM-XXXX</strong>) or Site Admin Master Passcode.</p>
+      <div class="form-group"><input type="password" id="adminPassInput" placeholder="Enter Passcode" /></div>
       <div style="display:flex; justify-content:flex-end; gap:8px;">
         <button class="btn" onclick="closeModal('adminLoginModal')">Cancel</button>
-        <button class="btn btn-gold" onclick="verifyAdmin()">Unlock Plot</button>
+        <button class="btn btn-gold" onclick="verifyAdmin()">Unlock</button>
       </div>
     </div>
   </div>
@@ -263,15 +311,14 @@
 
   <div id="dirModal" class="modal-backdrop">
     <div class="modal-card">
-      <h3>🌿 Sweet Solace Memorial Garden</h3>
-      <p>Select a memorial plot to visit, or open any memorial on Sweet Solace and click <strong>Go to Garden</strong>.</p>
+      <h3>🌿 Memorial Garden Directory</h3>
+      <p>Select a public plot to visit.</p>
       <div id="dirList"></div>
-      <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+      <div style="display:flex; justify-content:flex-end; margin-top:12px;">
         <button class="btn" onclick="closeModal('dirModal')">Close</button>
       </div>
     </div>
   </div>
-
   <div id="toast" class="toast"></div>
 
   <script>
@@ -279,34 +326,43 @@
     const memorialId = (params.get('memorial') || '').trim();
     const isClaim = params.get('claim') === '1';
     const API_BASE = '/.netlify/functions/memorial';
+    const MAIN_SITE = '
+sweetsolace-memorial-garden-1.netlify.app';
 
-    let subAdminPass = sessionStorage.getItem('garden_pass_' + memorialId) || '';
-    let isSubAdmin = false;
-    let candleCount = 1;
-    let candleLitThisVisit = sessionStorage.getItem('garden_lit_' + memorialId) === 'true';
-    let allTributes = [];
-    let musicCatalog = [];
-    let selectedTrackId = '';
-    let bgAudio = null;
-    let playing = false;
+    let subAdminPass = sessionStorage.getItem('garden_pass_' + memorialId) || sessionStorage.getItem('garden_site_admin') || '';
+    let guestInviteCode = params.get('invite') || sessionStorage.getItem('garden_invite_' + memorialId) || '';
+    if (params.get('invite')) sessionStorage.setItem('garden_invite_' + memorialId, params.get('invite'));
 
-    document.getElementById('backWallBtn').href = memorialId
-      ? 'https://netlify.app' + encodeURIComponent(memorialId)
-      : 'https://netlify.app';
+    let isSubAdmin = false, isSiteAdmin = false, plotVisibility = 'public', plotInviteCode = '';
+    let candleCount = 1, candleLitThisVisit = sessionStorage.getItem('garden_lit_' + memorialId) === 'true';
+    let allTributes = [], musicCatalog = [], selectedTrackId = '', bgAudio = null, playing = false;
+
+    const backUrl = memorialId ? MAIN_SITE + '/' + encodeURIComponent(memorialId) : MAIN_SITE + '/';
+    document.getElementById('backWallBtn').href = backUrl;
+    const gateBack = document.querySelector('#privateGateModal a.btn');
+    if (gateBack) gateBack.href = backUrl;
 
     if (candleLitThisVisit) {
       document.getElementById('candleSpot').classList.add('lit');
       document.getElementById('candleBtn').classList.add('active');
     }
 
-    /* WALK-AROUND 3D PARALLAX, PAN & ZOOM */
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+    function closeModal(id) { document.getElementById(id)?.classList.remove('open'); }
+    function esc(s) { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; }
+
+    /* 3D PARALLAX, PAN & ZOOM */
     const viewport = document.getElementById('viewport'), rig = document.getElementById('cameraRig');
     let cam = { scale: 1, x: 0, y: 0, rotX: 0, rotY: 0 }, dragging = false, sx = 0, sy = 0, pinchD = 0, initS = 1;
-
     function applyCam() {
-      rig.style.transform = 'translate3d(' + cam.x + 'px,' + cam.y + 'px,0) scale(' + cam.scale + ') rotateX(' + cam.rotX + 'deg) rotateY(' + cam.rotY + 'deg)';
+      rig.style.transform = `translate3d(${cam.x}px,${cam.y}px,0) scale(${cam.scale}) rotateX(${cam.rotX}deg) rotateY(${cam.rotY}deg)`;
     }
-
     viewport.addEventListener('mousemove', e => {
       if (dragging) { cam.x = e.clientX - sx; cam.y = e.clientY - sy; applyCam(); return; }
       cam.rotY = ((e.clientX / window.innerWidth) - 0.5) * 6;
@@ -325,7 +381,6 @@
       if (cam.scale === 1) { cam.x = 0; cam.y = 0; }
       applyCam();
     }, { passive: false });
-
     viewport.addEventListener('touchstart', e => {
       if (e.target.closest('button,a,input,select,textarea,[contenteditable="true"],.tribute-feed')) return;
       rig.classList.add('dragging');
@@ -356,38 +411,44 @@
       applyCam();
     }
 
-    /* API HELPERS */
     async function api(method = 'GET', body = null, queryOverride = null) {
       const q = queryOverride !== null ? queryOverride : ('?memorial=' + encodeURIComponent(memorialId) + (isClaim ? '&claim=1' : ''));
       const headers = { 'Content-Type': 'application/json' };
       if (subAdminPass) headers['x-subadmin-pass'] = subAdminPass;
+      if (guestInviteCode) headers['x-invite-code'] = guestInviteCode;
       const res = await fetch(API_BASE + q, { method, headers, body: body ? JSON.stringify(body) : undefined });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Request failed');
+      if (!res.ok) { const err = new Error(data.error || 'Request failed'); err.status = res.status; err.data = data; throw err; }
       return data;
     }
 
     async function sync() {
       if (!memorialId) {
         engName.textContent = 'SELECT A MEMORIAL';
-        engEpi.textContent = 'Click Garden Plots above to choose a loved one’s plot.';
+        engEpi.textContent = 'Click Garden Plots above to choose a public plot.';
         openDirectory();
         return;
       }
       try {
         const data = await api('GET');
+        closeModal('privateGateModal');
+        if (data.globalBgUrl) sceneBg.src = data.globalBgUrl;
         if (data.claimPasscode && !subAdminPass) {
           subAdminPass = data.claimPasscode;
           sessionStorage.setItem('garden_pass_' + memorialId, subAdminPass);
-          toast('Your Host Passcode is ' + subAdminPass + ' — click Copy Passcode in the top bar to save it!');
+          toast('Host Passcode (' + subAdminPass + ') unlocked — copy it from the top bar!');
         }
         isSubAdmin = !!data.isSubAdmin;
+        isSiteAdmin = !!data.isSiteAdmin;
+        if (isSiteAdmin) sessionStorage.setItem('garden_site_admin', subAdminPass);
         musicCatalog = data.catalog || [];
         updateAdminUI();
 
         if (data.plot) {
           document.title = data.plot.full_name + ' — Memorial Garden Plot';
           selectedTrackId = data.plot.music_track_id || '';
+          plotVisibility = data.plot.visibility || 'public';
+          plotInviteCode = data.inviteCode || '';
           if (document.activeElement !== engravedBox) {
             engTitle.textContent = data.plot.title;
             engName.textContent = data.plot.full_name;
@@ -399,223 +460,309 @@
           candleCount = data.plot.candle_count || 1;
           updateCandles();
         }
-        if (Array.isArray(data.tributes)) {
-          allTributes = data.tributes;
-          renderTributes();
-        }
+        if (Array.isArray(data.tributes)) { allTributes = data.tributes; renderTributes(); }
       } catch (err) {
-        engName.textContent = 'PLOT UNAVAILABLE';
-        engEpi.textContent = err.message;
+        if (err.status === 403 || err.data?.lockedPrivate) {
+          engName.textContent = 'PRIVATE PLOT';
+          engEpi.textContent = 'Invitation or Host Passcode required.';
+          document.getElementById('privateGateMsg').textContent = err.message;
+          document.getElementById('privateGateModal').classList.add('open');
+        } else {
+          engName.textContent = 'PLOT UNAVAILABLE';
+          engEpi.textContent = err.message;
+        }
       }
     }
 
-    /* DIRECTORY */
+    function submitGateAccess() {
+      const val = document.getElementById('gateCodeInput').value.trim();
+      if (!val) return;
+      if (val.toUpperCase().startsWith('MEM-') || val.length > 8) {
+        subAdminPass = val; sessionStorage.setItem('garden_pass_' + memorialId, val);
+      } else {
+        guestInviteCode = val; sessionStorage.setItem('garden_invite_' + memorialId, val);
+      }
+      sync();
+    }
+
     async function openDirectory() {
       document.getElementById('dirModal').classList.add('open');
       const listEl = document.getElementById('dirList');
-      listEl.textContent = 'Loading Garden plots...';
+      listEl.textContent = 'Loading public plots...';
       try {
         const data = await api('GET', null, '');
+        if (data.globalBgUrl) sceneBg.src = data.globalBgUrl;
         listEl.innerHTML = '';
-        if (!data.plots || !data.plots.length) {
-          listEl.textContent = 'No plots initialized yet. Open any memorial on Sweet Solace and click Go to Garden.';
-          return;
-        }
+        if (!data.plots?.length) { listEl.textContent = 'No public plots available right now.'; return; }
         data.plots.forEach(p => {
-          const row = document.createElement('div');
-          row.className = 'mod-item';
-          const info = document.createElement('div');
-          const b = document.createElement('strong');
-          b.textContent = p.full_name;
-          const sub = document.createElement('div');
-          sub.textContent = p.dates + ' · 🕯️ ' + p.candle_count;
-          info.append(b, sub);
-
-          const link = document.createElement('a');
-          link.className = 'btn btn-gold';
-          link.href = '?memorial=' + encodeURIComponent(p.memorial_id);
-          link.textContent = 'Visit Plot';
-          row.append(info, link);
+          const row = document.createElement('div'); row.className = 'mod-item';
+          row.innerHTML = `<div><strong>${esc(p.full_name)}${p.visibility === 'private' ? ' 🔒' : ''}</strong><div>${esc(p.dates)} · 🕯️ ${p.candle_count}</div></div><a class="btn btn-gold" href="?memorial=${encodeURIComponent(p.memorial_id)}">Visit Plot</a>`;
           listEl.appendChild(row);
         });
-      } catch {
-        listEl.textContent = 'Unable to load directory right now.';
+      } catch { listEl.textContent = 'Unable to load directory right now.'; }
+    }
+
+        function renderTributes() {
+      const feed = document.getElementById('tributeFeed');
+      feed.innerHTML = '';
+      const approved = allTributes.filter(t => t.status === 'approved');
+      const pending = allTributes.filter(t => t.status === 'pending');
+      document.getElementById('pendingBadge').textContent = pending.length;
+
+      approved.forEach(t => {
+        const div = document.createElement('div');
+        div.className = 'tribute-item';
+
+        const msgDiv = document.createElement('div');
+        msgDiv.textContent = t.message || '';
+
+        const authSpan = document.createElement('span');
+        authSpan.className = 'tribute-author';
+        authSpan.textContent = '— ' + (t.visitor_name || t.author || 'Visitor');
+
+        div.append(msgDiv, authSpan);
+
+        if (isSubAdmin || isSiteAdmin) {
+          const del = document.createElement('button');
+          del.className = 'btn';
+          del.style.cssText = 'margin-top:3px;padding:1px 7px;font-size:.6rem;';
+          del.textContent = 'Remove';
+          del.onclick = () => moderateTribute(t.id, 'delete');
+          div.appendChild(del);
+        }
+        feed.appendChild(div);
+      });
+
+      if (!approved.length) {
+        const empty = document.createElement('div');
+        empty.style.opacity = '0.75';
+        empty.textContent = 'Leave the first tribute on this scroll.';
+        feed.appendChild(empty);
       }
     }
 
-    /* TRIBUTES & MODERATION */
-    function renderTributes() {
-      const feed = document.getElementById('tributeFeed');
-      feed.innerHTML = '';
-      allTributes.filter(t => t.status === 'approved').forEach(t => {
-        const div = document.createElement('div');
-        div.className = 'tribute-item';
-        const msg = document.createElement('div');
-        msg.textContent = '“' + t.message + '”';
-        const auth = document.createElement('span');
-        auth.className = 'tribute-author';
-        auth.textContent = '— ' + t.author;
-        div.append(msg, auth);
-        feed.appendChild(div);
-      });
-      const pending = allTributes.filter(t => t.status === 'pending');
-      document.getElementById('pendingBadge').textContent = pending.length;
-      if (isSubAdmin) renderModList();
+    function openTributeModal() {
+      document.getElementById('tributeNotice').textContent = (isSubAdmin || isSiteAdmin)
+        ? 'Host mode: your tribute will publish immediately.'
+        : 'Your message will appear once approved by the memorial host.';
+      document.getElementById('tributeModal').classList.add('open');
     }
 
-    function openTributeModal() { document.getElementById('tributeModal').classList.add('open'); }
     async function submitTribute() {
-      const author = document.getElementById('visitorName').value.trim() || 'A Loving Friend';
+      const visitor_name = document.getElementById('visitorName').value.trim() || 'A Friend';
       const message = document.getElementById('visitorMessage').value.trim();
-      if (!message) return;
+      if (!message) { toast('Please write a message first.'); return; }
       try {
-        const res = await api('POST', { action: 'add_tribute', author, message });
-        toast(res.status === 'approved' ? 'Tribute inscribed on the scroll!' : 'Sent for host approval.');
+        await api('POST', { action: 'add_tribute', visitor_name, message });
+        document.getElementById('visitorName').value = '';
+        document.getElementById('visitorMessage').value = '';
+        closeModal('tributeModal');
+        toast((isSubAdmin || isSiteAdmin) ? 'Tribute published!' : 'Tribute sent for host approval.');
         await sync();
-      } catch (e) { toast(e.message); }
-      document.getElementById('visitorName').value = '';
-      document.getElementById('visitorMessage').value = '';
-      closeModal('tributeModal');
+      } catch (err) { toast(err.message); }
     }
 
-    /* SUB-ADMIN UNLOCK, PASSCODE COPY & CUSTOMIZATION */
+    function openModModal() {
+      const list = document.getElementById('modList');
+      list.innerHTML = '';
+      const pending = allTributes.filter(t => t.status === 'pending');
+
+      if (!pending.length) {
+        list.textContent = 'No pending tributes right now.';
+      } else {
+        pending.forEach(t => {
+          const row = document.createElement('div');
+          row.className = 'mod-item';
+
+          const info = document.createElement('div');
+          const strong = document.createElement('strong');
+          strong.textContent = t.visitor_name || t.author || 'Visitor';
+          const msg = document.createElement('div');
+          msg.textContent = t.message || '';
+          info.append(strong, msg);
+
+          const box = document.createElement('div');
+          box.style.cssText = 'display:flex;gap:6px;';
+          const b1 = document.createElement('button');
+          b1.className = 'btn btn-gold';
+          b1.textContent = 'Approve';
+          b1.onclick = () => moderateTribute(t.id, 'approve');
+          const b2 = document.createElement('button');
+          b2.className = 'btn';
+          b2.textContent = 'Delete';
+          b2.onclick = () => moderateTribute(t.id, 'delete');
+
+          box.append(b1, b2);
+          row.append(info, box);
+          list.appendChild(row);
+        });
+      }
+      document.getElementById('modModal').classList.add('open');
+    }
+
+    async function moderateTribute(tributeId, decision) {
+      try {
+        await api('POST', { action: decision === 'approve' ? 'approve_tribute' : 'delete_tribute', tributeId });
+        toast(decision === 'approve' ? 'Tribute approved.' : 'Tribute removed.');
+        await sync();
+        if (document.getElementById('modModal').classList.contains('open')) openModModal();
+      } catch (err) { toast(err.message); }
+    }
+
+    function updateCandles() {
+      document.getElementById('candleTopCount').textContent = candleCount;
+      document.getElementById('candleLabelCount').textContent = candleCount;
+    }
+
+    async function lightCandle() {
+      if (candleLitThisVisit) { toast('Your candle is already glowing for this visit.'); return; }
+      candleLitThisVisit = true;
+      sessionStorage.setItem('garden_lit_' + memorialId, 'true');
+      candleCount++;
+      updateCandles();
+      document.getElementById('candleSpot').classList.add('lit');
+      document.getElementById('candleBtn').classList.add('active');
+      try {
+        const res = await api('POST', { action: 'light_candle' });
+        if (typeof res.candle_count === 'number') { candleCount = res.candle_count; updateCandles(); }
+        toast('🕯️ Candle lit in loving memory.');
+      } catch (err) { console.error(err); }
+    }
+
+    function updateAdminUI() {
+      const unlocked = isSubAdmin || isSiteAdmin;
+      document.querySelectorAll('.admin-only').forEach(el => { el.style.display = unlocked ? 'inline-flex' : 'none'; });
+      document.querySelectorAll('.site-admin-only').forEach(el => { el.style.display = isSiteAdmin ? 'inline-flex' : 'none'; });
+      headstoneBox.classList.toggle('unlocked', unlocked);
+      portraitBox.classList.toggle('unlocked', unlocked);
+      engravedBox.contentEditable = unlocked ? 'true' : 'false';
+      document.getElementById('adminBtn').textContent = isSiteAdmin ? '👑 Site Admin' : (isSubAdmin ? '🔓 Host Active' : '🔒 Host Lock');
+    }
+
     function handleAdminClick() {
-      if (isSubAdmin) {
-        isSubAdmin = false; subAdminPass = '';
-        sessionStorage.removeItem('garden_pass_' + memorialId);
-        document.getElementById('calDrawer').classList.remove('open');
-        updateAdminUI(); toast('Plot locked.');
+      if (isSubAdmin || isSiteAdmin) {
+        if (confirm('Lock Host / Admin controls for this session?')) {
+          subAdminPass = '';
+          isSubAdmin = false;
+          isSiteAdmin = false;
+          sessionStorage.removeItem('garden_pass_' + memorialId);
+          sessionStorage.removeItem('garden_site_admin');
+          updateAdminUI();
+          renderTributes();
+          toast('Host controls locked.');
+        }
       } else {
         document.getElementById('adminLoginModal').classList.add('open');
       }
     }
 
     async function verifyAdmin() {
-      const pass = document.getElementById('adminPassInput').value.trim();
-      if (!pass) return;
-      subAdminPass = pass;
-      try {
-        await api('POST', { action: 'verify_subadmin' });
-        isSubAdmin = true;
-        sessionStorage.setItem('garden_pass_' + memorialId, pass);
-        closeModal('adminLoginModal');
-        updateAdminUI();
-        await sync();
-        toast('Host mode unlocked.');
-      } catch {
+      const val = document.getElementById('adminPassInput').value.trim();
+      if (!val) return;
+      subAdminPass = val;
+      sessionStorage.setItem('garden_pass_' + memorialId, val);
+      closeModal('adminLoginModal');
+      document.getElementById('adminPassInput').value = '';
+      await sync();
+      if (isSubAdmin || isSiteAdmin) {
+        toast(isSiteAdmin ? 'Site Admin unlocked!' : 'Host controls unlocked!');
+      } else {
         subAdminPass = '';
-        toast('Incorrect Plot Passcode.');
+        sessionStorage.removeItem('garden_pass_' + memorialId);
+        toast('Invalid passcode.');
       }
     }
 
     function copyHostPasscode() {
       if (!subAdminPass) return;
       navigator.clipboard.writeText(subAdminPass);
-      toast('Host Passcode (' + subAdminPass + ') copied to clipboard!');
+      toast('Host Passcode copied: ' + subAdminPass);
     }
 
-    function updateAdminUI() {
-      adminBtn.textContent = isSubAdmin ? '🔓 Host Unlocked' : '🔒 Host Lock';
-      adminBtn.classList.toggle('active', isSubAdmin);
-      const copyBtn = document.getElementById('copyPassBtn');
-      if (copyBtn) copyBtn.textContent = isSubAdmin ? '🔑 Passcode: ' + subAdminPass : '🔑 Copy Passcode';
-      document.querySelectorAll('.admin-only').forEach(el => { el.style.display = isSubAdmin ? 'inline-flex' : 'none'; });
-      headstoneBox.classList.toggle('unlocked', isSubAdmin);
-      portraitBox.classList.toggle('unlocked', isSubAdmin);
-      if (isSubAdmin) engravedBox.setAttribute('contenteditable', 'true');
-      else engravedBox.removeAttribute('contenteditable');
-    }
-
-    let saveT;
+    let saveHeadTimer = null;
     engravedBox.addEventListener('input', () => {
-      if (!isSubAdmin) return;
-      clearTimeout(saveT);
-      saveT = setTimeout(async () => {
+      if (!isSubAdmin && !isSiteAdmin) return;
+      clearTimeout(saveHeadTimer);
+      saveHeadTimer = setTimeout(async () => {
         try {
           await api('POST', {
-            action: 'update_headstone', title: engTitle.textContent.trim(),
-            full_name: engName.textContent.trim(), dates: engDates.textContent.trim(), epitaph: engEpi.textContent.trim()
+            action: 'update_plot',
+            title: engTitle.textContent.trim(),
+            full_name: engName.textContent.trim(),
+            dates: engDates.textContent.trim(),
+            epitaph: engEpi.textContent.trim()
           });
-          toast('Headstone saved.');
-        } catch {}
+          toast('Headstone engraving saved.');
+        } catch (err) { toast(err.message); }
       }, 900);
     });
 
-    function toggleCalDrawer() { document.getElementById('calDrawer').classList.toggle('open'); }
-    function updatePortraitTransform() {
-      const l = pLeft.value, t = pTop.value, w = pWidth.value, h = pHeight.value;
-      const rx = pRotX.value, ry = pRotY.value, rz = pRotZ.value;
-      vLeft.textContent = l; vTop.textContent = t; vWidth.textContent = w; vHeight.textContent = h;
-      vRotX.textContent = rx + '°'; vRotY.textContent = ry + '°'; vRotZ.textContent = rz + '°';
-      portraitBox.style.left = l + '%'; portraitBox.style.top = t + '%';
-      portraitBox.style.width = w + '%'; portraitBox.style.height = h + '%';
-      portraitBox.style.transform = 'perspective(900px) rotateX(' + rx + 'deg) rotateY(' + ry + 'deg) rotateZ(' + rz + 'deg)';
+    function openPrivacyModal() {
+      document.getElementById('privacySelect').value = plotVisibility;
+      const base = location.origin + location.pathname + '?memorial=' + encodeURIComponent(memorialId);
+      document.getElementById('inviteLinkBox').value = plotInviteCode ? (base + '&invite=' + encodeURIComponent(plotInviteCode)) : base;
+      document.getElementById('privacyModal').classList.add('open');
     }
 
-    async function savePortraitFit() {
-      if (!isSubAdmin) return;
+    function copyInviteLink() {
+      const v = document.getElementById('inviteLinkBox')?.value;
+      if (v) { navigator.clipboard.writeText(v); toast('Guest invitation link copied!'); }
+    }
+
+    async function savePrivacySettings() {
+      const visibility = document.getElementById('privacySelect').value;
       try {
-        await api('POST', { action: 'update_portrait', portrait_style: portraitBox.style.cssText });
-        toast('Portrait fit saved for all visitors!');
-      } catch (e) { toast(e.message); }
+        const res = await api('POST', { action: 'update_privacy', visibility });
+        plotVisibility = visibility;
+        if (res.inviteCode) plotInviteCode = res.inviteCode;
+        closeModal('privacyModal');
+        toast('Plot visibility updated.');
+      } catch (err) { toast(err.message); }
     }
-
-    function handlePortraitClick() {
-      if (!isSubAdmin) return;
-      document.getElementById('portraitUpload').click();
-    }
-
-    document.getElementById('portraitUpload').addEventListener('change', e => {
-      if (!isSubAdmin) return;
-      const f = e.target.files[0]; if (!f) return;
-      const r = new FileReader();
-      r.onload = ev => {
-        const img = new Image();
-        img.onload = async () => {
-          const c = document.createElement('canvas'), s = Math.min(1, 700 / img.width);
-          c.width = img.width * s; c.height = img.height * s;
-          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-          const url = c.toDataURL('image/jpeg', 0.85);
-          showPortrait(url);
-          try { await api('POST', { action: 'update_portrait', portrait_url: url, portrait_style: portraitBox.style.cssText }); toast('Portrait updated!'); } catch {}
-        };
-        img.src = ev.target.result;
-      };
-      r.readAsDataURL(f);
-    });
 
     function showPortrait(url) {
-      portraitImg.src = url; portraitImg.style.display = 'block';
+      portraitImg.src = url;
+      portraitImg.style.display = 'block';
       portraitPlaceholder.style.display = 'none';
     }
 
-    function openModModal() { renderModList(); document.getElementById('modModal').classList.add('open'); }
-    function renderModList() {
-      const box = document.getElementById('modList');
-      const pending = allTributes.filter(t => t.status === 'pending');
-      box.innerHTML = '';
-      if (!pending.length) { box.textContent = 'No pending tributes.'; return; }
-      pending.forEach(t => {
-        const card = document.createElement('div');
-        card.className = 'mod-item';
-        const info = document.createElement('div');
-        const b = document.createElement('strong'); b.textContent = t.author;
-        const m = document.createElement('div'); m.textContent = '“' + t.message + '”';
-        info.append(b, m);
-
-        const acts = document.createElement('div');
-        acts.style.cssText = 'display:flex;gap:6px;';
-        const b1 = document.createElement('button'); b1.className = 'btn btn-gold'; b1.textContent = '✓'; b1.onclick = () => mod(t.id, 'approve');
-        const b2 = document.createElement('button'); b2.className = 'btn'; b2.textContent = '✕'; b2.onclick = () => mod(t.id, 'reject');
-        acts.append(b1, b2);
-        card.append(info, acts);
-        box.appendChild(card);
-      });
+    function handlePortraitClick() {
+      if (isSubAdmin || isSiteAdmin) document.getElementById('portraitUpload').click();
     }
 
-    async function mod(id, decision) {
-      try { await api('POST', { action: 'moderate_tribute', id, decision }); await sync(); toast(decision === 'approve' ? 'Approved!' : 'Removed.'); }
-      catch (e) { toast(e.message); }
+    document.getElementById('portraitUpload').addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = async () => {
+        showPortrait(r.result);
+        try {
+          await api('POST', { action: 'update_plot', portrait_url: r.result });
+          toast('Portrait updated!');
+        } catch (err) { toast(err.message); }
+      };
+      r.readAsDataURL(file);
+    });
+
+    function toggleCalDrawer() { document.getElementById('calDrawer').classList.toggle('open'); }
+
+        function updatePortraitTransform() {
+      const l = pLeft.value, t = pTop.value, w = pWidth.value, h = pHeight.value, rx = pRotX.value, ry = pRotY.value, rz = pRotZ.value;
+      vLeft.textContent = l; vTop.textContent = t; vWidth.textContent = w; vHeight.textContent = h;
+      vRotX.textContent = rx + '°'; vRotY.textContent = ry + '°'; vRotZ.textContent = rz + '°';
+      portraitBox.style.left = l + '%';
+      portraitBox.style.top = t + '%';
+      portraitBox.style.width = w + '%';
+      portraitBox.style.height = h + '%';
+      portraitBox.style.transform = `perspective(900px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg)`;
+    }
+
+    async function savePortraitFit() {
+      try {
+        await api('POST', { action: 'update_plot', portrait_style: portraitBox.style.cssText });
+        toast('Portrait 3D fit saved!');
+        toggleCalDrawer();
+      } catch (err) { toast(err.message); }
     }
 
     function openMusicModal() {
@@ -623,72 +770,67 @@
       sel.innerHTML = '';
       const noneOpt = document.createElement('option');
       noneOpt.value = '';
-      noneOpt.textContent = '🔇 No Background Music';
+      noneOpt.textContent = '— No Background Music —';
       sel.appendChild(noneOpt);
 
-      musicCatalog.forEach(item => {
+      musicCatalog.forEach(tr => {
         const opt = document.createElement('option');
-        opt.value = item.id;
-        opt.textContent = item.title + (item.is_premium ? ' 🔒 (Site Shop)' : '');
-        opt.disabled = !!item.is_premium;
+        opt.value = tr.id;
+        opt.textContent = tr.title + (tr.artist ? ' — ' + tr.artist : '');
+        if (tr.id === selectedTrackId) opt.selected = true;
         sel.appendChild(opt);
       });
-
-      sel.value = selectedTrackId || '';
       document.getElementById('musicModal').classList.add('open');
     }
 
     async function savePlotMusic() {
       const trackId = document.getElementById('musicTrackSelect').value;
       try {
-        await api('POST', { action: 'update_music', music_track_id: trackId });
+        await api('POST', { action: 'update_music', music_track_id: trackId || null });
         selectedTrackId = trackId;
-        if (playing) { toggleMusic(); if (trackId) toggleMusic(); }
         closeModal('musicModal');
+        if (bgAudio) { bgAudio.pause(); bgAudio = null; playing = false; }
+        document.getElementById('musicBtn').textContent = '🎵 Music: Off';
         toast('Plot music updated!');
-      } catch (e) { toast(e.message); }
+      } catch (err) { toast(err.message); }
     }
 
     function toggleMusic() {
+      const btn = document.getElementById('musicBtn');
+      const tr = musicCatalog.find(x => x.id === selectedTrackId) || musicCatalog[0];
+      if (!tr?.audio_url) { toast('No approved track selected for this plot yet.'); return; }
+      if (!bgAudio || bgAudio.src !== tr.audio_url) {
+        if (bgAudio) bgAudio.pause();
+        bgAudio = new Audio(tr.audio_url);
+        bgAudio.loop = true;
+      }
       if (playing) {
-        if (bgAudio) { bgAudio.pause(); bgAudio = null; }
+        bgAudio.pause();
         playing = false;
-        musicBtn.textContent = '🎵 Music: Off';
-        musicBtn.classList.remove('active');
-        return;
+        btn.textContent = '🎵 Music: Off';
+      } else {
+        bgAudio.play().then(() => {
+          playing = true;
+          btn.textContent = '🎵 Music: On';
+        }).catch(() => toast('Tap again to allow audio.'));
       }
-
-      const track = musicCatalog.find(t => t.id === selectedTrackId) || musicCatalog.find(t => !t.is_premium);
-      if (!track || !track.mp3_url || track.mp3_url.includes('YOUR-SUPABASE-PROJECT')) {
-        toast('Upload licensed MP3s to garden_music_catalog in Supabase first.');
-        return;
-      }
-
-      bgAudio = new Audio(track.mp3_url);
-      bgAudio.loop = true;
-      bgAudio.volume = 0.35;
-      bgAudio.play().then(() => {
-        playing = true;
-        musicBtn.textContent = '🎵 Music: On';
-        musicBtn.classList.add('active');
-      }).catch(() => toast('Tap Music again to start playback.'));
     }
 
-    function updateCandles() { candleTopCount.textContent = candleCount; candleLabelCount.textContent = candleCount; }
-    async function lightCandle() {
-      if (candleLitThisVisit) { toast('Your celebratory candle is already shining.'); return; }
-      candleLitThisVisit = true;
-      sessionStorage.setItem('garden_lit_' + memorialId, 'true');
-      candleSpot.classList.add('lit'); candleBtn.classList.add('active');
-      candleCount++; updateCandles(); toast('You lit a celebratory candle.');
-      try { const r = await api('POST', { action: 'light_candle' }); if (r.candle_count) { candleCount = r.candle_count; updateCandles(); } } catch {}
-    }
-
-    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
-    function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = 'none', 3400); }
+    document.getElementById('globalBgUpload')?.addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (!file || !isSiteAdmin) return;
+      const r = new FileReader();
+      r.onload = async () => {
+        sceneBg.src = r.result;
+        try {
+          await api('POST', { action: 'update_global_bg', globalBgUrl: r.result });
+          toast('Global Garden background updated!');
+        } catch (err) { toast(err.message); }
+      };
+      r.readAsDataURL(file);
+    });
 
     sync();
-    if (memorialId) setInterval(sync, 7000);
   </script>
 </body>
 </html>
