@@ -18,7 +18,7 @@ export default async (req) => {
   const memorialId = (url.searchParams.get('memorial') || '').trim();
   const providedPass = (req.headers.get('x-subadmin-pass') || '').trim();
   const inviteCode = (req.headers.get('x-invite-code') || url.searchParams.get('invite') || '').trim();
-  const mainSiteUrl = (process.env.MAIN_SITE_URL || 'https://netlify.app').replace(/\/$/, '');
+  const mainSiteUrl = (process.env.MAIN_SITE_URL || 'https://sweetsolace-memorial-garden-1.netlify.app/').replace(/\/$/, '');
 
   const isSiteAdmin = !!providedPass && providedPass === siteAdminSecret;
 
