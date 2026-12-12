@@ -971,7 +971,7 @@
       document.getElementById('musicModal').classList.add('open');
     }
 
-    async function savePlotMusic() {
+        async function savePlotMusic() {
       const trackId = document.getElementById('musicTrackSelect').value;
       try {
         await api('POST', { action: 'update_music', music_track_id: trackId || null });
@@ -979,17 +979,24 @@
         closeModal('musicModal');
         if (bgAudio) { bgAudio.pause(); bgAudio = null; playing = false; }
         document.getElementById('musicBtn').textContent = '🎵 Music: Off';
+        await sync();
         toast('Plot music updated!');
       } catch (err) { toast(err.message); }
     }
 
-    function toggleMusic() {
+
+        function toggleMusic() {
       const btn = document.getElementById('musicBtn');
-      const tr = musicCatalog.find(x => x.id === selectedTrackId) || musicCatalog[0];
-      if (!tr?.audio_url) { toast('No approved track selected for this plot yet.'); return; }
-      if (!bgAudio || bgAudio.src !== tr.audio_url) {
+      const tr = musicCatalog.find(x => String(x.id) === String(selectedTrackId)) || musicCatalog[0];
+      const streamUrl = tr?.mp3_url || tr?.audio_url;
+
+      if (!streamUrl) {
+        toast('No approved track selected for this plot yet.');
+        return;
+      }
+      if (!bgAudio || bgAudio.src !== streamUrl) {
         if (bgAudio) bgAudio.pause();
-        bgAudio = new Audio(tr.audio_url);
+        bgAudio = new Audio(streamUrl);
         bgAudio.loop = true;
       }
       if (playing) {
@@ -1003,6 +1010,7 @@
         }).catch(() => toast('Tap again to allow audio.'));
       }
     }
+
 
     document.getElementById('globalBgUpload')?.addEventListener('change', e => {
       const file = e.target.files?.[0];
