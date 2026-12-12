@@ -326,8 +326,7 @@
     const memorialId = (params.get('memorial') || '').trim();
     const isClaim = params.get('claim') === '1';
     const API_BASE = '/.netlify/functions/memorial';
-    const MAIN_SITE = '
-sweetsolace-memorial-garden-1.netlify.app';
+    const MAIN_SITE ='https://sweetsolace-memorial-garden-1.netlify.app';
 
     let subAdminPass = sessionStorage.getItem('garden_pass_' + memorialId) || sessionStorage.getItem('garden_site_admin') || '';
     let guestInviteCode = params.get('invite') || sessionStorage.getItem('garden_invite_' + memorialId) || '';
