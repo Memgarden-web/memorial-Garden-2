@@ -38,9 +38,10 @@ export default async (req) => {
           .order('created_at', { ascending: false })
           .limit(50);
 
-        if (!isSiteAdmin) {
-          dirQuery = dirQuery.eq('visibility', 'public');
+                if (!isSiteAdmin) {
+          dirQuery = dirQuery.eq('visibility', 'public').neq('status', 'paused');
         }
+
 
         const { data: list, error } = await dirQuery;
         if (error) throw error;
@@ -148,6 +149,15 @@ export default async (req) => {
         );
       }
 
+if (plot.status === 'paused' && !isSiteAdmin) {
+        return Response.json(
+          {
+            error: 'This Memorial Plot is currently paused by the Site Administrator.'
+          },
+          { status: 403 }
+        );
+      }
+
       let tribQuery = supabase
         .from('garden_tributes')
         .select('*')
@@ -190,6 +200,91 @@ export default async (req) => {
         const { error } = await supabase
           .from('garden_settings')
           .upsert({ id: 1, bg_image_url: body.bg_image_url || '' });
+        if (error) throw error;
+        return Response.json({ ok: true });
+      }
+
+if (body.action === 'admin_overview') {
+        if (!isSiteAdmin) return Response.json({ error: 'Site Admin access required.' }, { status: 401 });
+        const { data: plots, error: pErr } = await supabase
+          .from('garden_plots')
+          .select('memorial_id, full_name, dates, visibility, status, sub_admin_pass, candle_count, created_at')
+          .order('created_at', { ascending: false });
+        if (pErr) throw pErr;
+
+        const { data: tracks, error: tErr } = await supabase
+          .from('garden_music_catalog')
+          .select('*')
+          .order('sort_order', { ascending: true });
+        if (tErr) throw tErr;
+
+        return Response.json({
+          plots: plots || [],
+          tracks: tracks || [],
+          globalBgUrl: settings?.bg_image_url || ''
+        });
+      }
+
+      if (body.action === 'admin_plot_status') {
+        if (!isSiteAdmin) return Response.json({ error: 'Site Admin access required.' }, { status: 401 });
+        const targetId = (body.targetMemorialId || '').trim();
+        if (!targetId) return Response.json({ error: 'Target Memorial ID required.' }, { status: 400 });
+
+        if (body.status === 'delete') {
+          await supabase.from('garden_tributes').delete().eq('memorial_id', targetId);
+          const { error } = await supabase.from('garden_plots').delete().eq('memorial_id', targetId);
+          if (error) throw error;
+        } else {
+          const nextStatus = body.status === 'paused' ? 'paused' : 'active';
+          const { error } = await supabase
+            .from('garden_plots')
+            .update({ status: nextStatus })
+            .eq('memorial_id', targetId);
+          if (error) throw error;
+        }
+        return Response.json({ ok: true });
+      }
+
+      if (body.action === 'admin_add_music') {
+        if (!isSiteAdmin) return Response.json({ error: 'Site Admin access required.' }, { status: 401 });
+        const title = (body.title || '').trim();
+        const category = (body.category || 'Celebration').trim();
+        let mp3Url = (body.mp3_url || '').trim();
+
+        if (body.fileBase64 && body.fileName) {
+          const cleanName = `${Date.now()}-${body.fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+          const base64Data = body.fileBase64.split(',').pop();
+          const buffer = Buffer.from(base64Data, 'base64');
+
+          await supabase.storage.createBucket('garden-audio', { public: true }).catch(() => {});
+
+          const { error: upErr } = await supabase.storage
+            .from('garden-audio')
+            .upload(cleanName, buffer, { contentType: 'audio/mpeg', upsert: true });
+          if (upErr) throw upErr;
+
+          const { data: pub } = supabase.storage.from('garden-audio').getPublicUrl(cleanName);
+          mp3Url = pub.publicUrl;
+        }
+
+        if (!title || !mp3Url) {
+          return Response.json({ error: 'Track title and either an MP3 file or URL are required.' }, { status: 400 });
+        }
+
+        const { error } = await supabase.from('garden_music_catalog').insert({
+          title,
+          category,
+          mp3_url: mp3Url,
+          is_premium: !!body.is_premium,
+          is_active: true
+        });
+        if (error) throw error;
+        return Response.json({ ok: true, mp3_url: mp3Url });
+      }
+
+      if (body.action === 'admin_delete_music') {
+        if (!isSiteAdmin) return Response.json({ error: 'Site Admin access required.' }, { status: 401 });
+        const { error } = await supabase.from('garden_music_catalog').delete().eq('id', body.trackId);
         if (error) throw error;
         return Response.json({ ok: true });
       }

@@ -149,6 +149,8 @@
 
     <!-- Site Admin Only: Global Background Image Uploader -->
     <label class="btn site-admin-only" style="display:none;" title="Site Admin: Change Garden Scene Image">
+<button class="btn site-admin-only" style="display:none;" onclick="openSiteAdminPortal()">👑 Site Portal</button>
+    <label class="btn site-admin-only" style="display:none;" title="Site Admin: Change Garden Scene Image">
       🖼️ Site BG
       <input type="file" id="globalBgUpload" accept="image/*" hidden />
     </label>
@@ -319,6 +321,42 @@
       </div>
     </div>
   </div>
+  <div id="siteAdminModal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:680px;">
+      <h3>👑 Site Admin Master Portal</h3>
+      <p>Manage all user plots, host passcodes, and the approved music library.</p>
+
+      <h4 style="color:var(--goldL);margin:12px 0 6px;font-family:'Cinzel',serif;">🎼 Approved Music Library</h4>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+        <input type="text" id="saMusicTitle" placeholder="Track Title (e.g. Morning Light)" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:8px;color:#fff;" />
+        <input type="text" id="saMusicCat" placeholder="Category (e.g. Piano, Harp, Nature)" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:8px;color:#fff;" />
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
+        <label class="btn" style="cursor:pointer;">
+          📁 Choose MP3 File
+          <input type="file" id="saMusicFile" accept="audio/mpeg,audio/mp3,audio/*" hidden onchange="document.getElementById('saMusicFileLabel').textContent = (this.files && this.files[0]) ? this.files[0].name : 'No file chosen'" />
+        </label>
+        <span id="saMusicFileLabel" style="font-size:.75rem;color:#c8d0c8;">No file chosen</span>
+        <span style="font-size:.75rem;opacity:.6;">or paste URL:</span>
+        <input type="url" id="saMusicUrl" placeholder="https://... (optional if uploading file)" style="flex:1;min-width:160px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:7px 9px;color:#fff;" />
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:.78rem;cursor:pointer;">
+          <input type="checkbox" id="saMusicPrem" /> Mark as Site Shop Premium (💎)
+        </label>
+        <button class="btn btn-gold" id="saAddMusicBtn" onclick="saAddMusic()">+ Upload & Add Track</button>
+      </div>
+      <div id="saMusicList" style="margin-bottom:18px;"></div>
+
+      <h4 style="color:var(--goldL);margin:12px 0 6px;font-family:'Cinzel',serif;">🌿 User Memorial Plots</h4>
+      <div id="saPlotList"></div>
+
+      <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+        <button class="btn" onclick="closeModal('siteAdminModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script>
@@ -481,6 +519,157 @@
       } else {
         guestInviteCode = val; sessionStorage.setItem('garden_invite_' + memorialId, val);
       }
+    async function openSiteAdminPortal() {
+      document.getElementById('siteAdminModal').classList.add('open');
+      const mList = document.getElementById('saMusicList');
+      const pList = document.getElementById('saPlotList');
+      mList.textContent = 'Loading music catalog...';
+      pList.textContent = 'Loading plots...';
+
+      try {
+        const res = await api('POST', { action: 'admin_overview' });
+
+        mList.innerHTML = '';
+        if (!res.tracks.length) {
+          mList.textContent = 'No tracks in catalog yet.';
+        } else {
+          res.tracks.forEach(tr => {
+            const row = document.createElement('div');
+            row.className = 'mod-item';
+            const info = document.createElement('div');
+            const titleEl = document.createElement('strong');
+            titleEl.textContent = tr.title;
+            const meta = document.createTextNode(' (' + tr.category + ') ' + (tr.is_premium ? '💎 Shop' : '✅ Free'));
+            info.append(titleEl, meta);
+
+            const del = document.createElement('button');
+            del.className = 'btn';
+            del.textContent = 'Delete';
+            del.onclick = async () => {
+              if (!confirm('Remove "' + tr.title + '" from catalog?')) return;
+              await api('POST', { action: 'admin_delete_music', trackId: tr.id });
+              toast('Track removed.');
+              openSiteAdminPortal();
+            };
+            row.append(info, del);
+            mList.appendChild(row);
+          });
+        }
+
+        pList.innerHTML = '';
+        if (!res.plots.length) {
+          pList.textContent = 'No plots created yet.';
+        } else {
+          res.plots.forEach(p => {
+            const row = document.createElement('div');
+            row.className = 'mod-item';
+            row.style.flexWrap = 'wrap';
+            const st = p.status || 'active';
+
+            const info = document.createElement('div');
+            info.style.flex = '1';
+            const nameEl = document.createElement('strong');
+            nameEl.textContent = p.full_name + ' [' + st.toUpperCase() + ']';
+            const subEl = document.createElement('div');
+            subEl.style.cssText = 'font-size:.75rem;opacity:.85;margin-top:2px;';
+            subEl.textContent = 'ID: ' + p.memorial_id + ' · Passcode: ' + (p.sub_admin_pass || 'N/A') + ' · 🕯️ ' + (p.candle_count || 1);
+            info.append(nameEl, subEl);
+
+            const acts = document.createElement('div');
+            acts.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap;';
+
+            const visitLink = document.createElement('a');
+            visitLink.className = 'btn';
+            visitLink.href = '?memorial=' + encodeURIComponent(p.memorial_id);
+            visitLink.textContent = 'Open';
+
+            const copyBtn = document.createElement('button');
+            copyBtn.className = 'btn';
+            copyBtn.textContent = '🔑 Copy';
+            copyBtn.onclick = () => {
+              navigator.clipboard.writeText(p.sub_admin_pass || '');
+              toast('Copied passcode: ' + p.sub_admin_pass);
+            };
+
+            const pauseBtn = document.createElement('button');
+            pauseBtn.className = 'btn';
+            pauseBtn.textContent = st === 'paused' ? '▶ Resume' : '⏸ Pause';
+            pauseBtn.onclick = async () => {
+              const next = st === 'paused' ? 'active' : 'paused';
+              await api('POST', { action: 'admin_plot_status', targetMemorialId: p.memorial_id, status: next });
+              toast('Plot ' + next + '.');
+              openSiteAdminPortal();
+            };
+
+            const delBtn = document.createElement('button');
+            delBtn.className = 'btn';
+            delBtn.textContent = '🗑 Delete';
+            delBtn.onclick = async () => {
+              if (!confirm('Permanently delete plot "' + p.full_name + '" and all its tributes?')) return;
+              await api('POST', { action: 'admin_plot_status', targetMemorialId: p.memorial_id, status: 'delete' });
+              toast('Plot deleted.');
+              openSiteAdminPortal();
+            };
+
+            acts.append(visitLink, copyBtn, pauseBtn, delBtn);
+            row.append(info, acts);
+            pList.appendChild(row);
+          });
+        }
+      } catch (err) {
+        pList.textContent = 'Error loading portal: ' + err.message;
+      }
+    }
+
+    async function saAddMusic() {
+      const title = document.getElementById('saMusicTitle').value.trim();
+      const category = document.getElementById('saMusicCat').value.trim() || 'Celebration';
+      const mp3_url = document.getElementById('saMusicUrl').value.trim();
+      const fileInput = document.getElementById('saMusicFile');
+      const file = fileInput.files && fileInput.files[0];
+      const is_premium = document.getElementById('saMusicPrem').checked;
+      const btn = document.getElementById('saAddMusicBtn');
+
+      if (!title || (!mp3_url && !file)) {
+        toast('Please enter a title and either choose an MP3 file or paste a URL.');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Uploading...';
+
+      try {
+        const payload = { action: 'admin_add_music', title, category, mp3_url, is_premium };
+
+        if (file) {
+          if (file.size > 4.5 * 1024 * 1024) {
+            throw new Error('File over 4.5 MB — upload to Supabase Storage directly and paste its URL.');
+          }
+          payload.fileName = file.name;
+          payload.fileBase64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+        }
+
+        await api('POST', payload);
+        document.getElementById('saMusicTitle').value = '';
+        document.getElementById('saMusicUrl').value = '';
+        fileInput.value = '';
+        document.getElementById('saMusicFileLabel').textContent = 'No file chosen';
+        toast('🎵 Track added to approved library!');
+        await sync();
+        openSiteAdminPortal();
+      } catch (err) {
+        toast(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '+ Upload & Add Track';
+      }
+    }
+
       sync();
     }
 
