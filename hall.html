@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sweet Solace — 3D Memorial Viewing Hall</title>
+    <link rel="preconnect" href="https://googleapis.com">
+  <link rel="preconnect" href="https://gstatic.com" crossorigin>
+  <link href="https://googleapis.com" rel="stylesheet">
+  <script src="https://cloudflare.com"></script>
+
+  <style>
+    :root {
+      --gold: #d4af37;
+      --goldL: #f3e09e;
+      --panel: rgba(14, 17, 15, 0.84);
+      --border: rgba(212, 175, 55, 0.35);
+      --text: #f7f2e7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0b0d0c; color: var(--text);
+      font-family: 'Inter', sans-serif; user-select: none;
+    }
+    #hallCanvas {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      display: block; cursor: grab; z-index: 1;
+    }
+    #hallCanvas:active { cursor: grabbing; }
+
+    /* HUD Navigation */
+    .hud-top, .hud-bottom {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 7px; flex-wrap: wrap; justify-content: center;
+      background: var(--panel); backdrop-filter: blur(14px);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 7px 14px; z-index: 120; max-width: 96vw;
+      box-shadow: 0 12px 32px rgba(0,0,0,.65);
+      transition: opacity .3s ease, transform .3s ease;
+    }
+    .hud-top { top: 12px; }
+    .hud-bottom { bottom: 14px; }
+
+    body.clean-view .hud-top { opacity: 0; pointer-events: none; transform: translate(-50%, -24px); }
+    body.clean-view .hud-bottom { opacity: 0; pointer-events: none; transform: translate(-50%, 24px); }
+
+    .btn {
+      background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.18);
+      color: var(--text); border-radius: 999px; padding: 6px 12px;
+      font-size: .78rem; font-weight: 500; cursor: pointer; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+      transition: all .2s ease;
+    }
+    .btn:hover { background: rgba(212,175,55,.22); border-color: var(--gold); color: #fff; }
+    .btn.active, .btn-gold {
+      background: linear-gradient(135deg, #c99e28, #ebd078);
+      border-color: #f8e59d; color: #1a1506; font-weight: 600;
+    }
+    .btn-exit { background: rgba(217,83,79,.22); border-color: rgba(217,83,79,.65); color: #ffb8b5; }
+    .btn-exit:hover { background: rgba(217,83,79,.4); border-color: #ff7b76; color: #fff; }
+    .badge {
+      background: #b93838; color: #fff; border-radius: 999px;
+      padding: 1px 6px; font-size: .68rem; font-weight: 700;
+    }
+
+    /* Clean View Corner Button */
+    .clean-toggle-btn {
+      position: fixed; bottom: 14px; right: 14px; z-index: 260;
+      background: rgba(14, 17, 15, 0.76); backdrop-filter: blur(10px);
+      border: 1px solid rgba(212, 175, 55, 0.45); color: #f6efe2;
+      border-radius: 999px; padding: 7px 12px; font-size: .74rem;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    body.clean-view .clean-toggle-btn { opacity: 0.45; }
+    body.clean-view .clean-toggle-btn:hover { opacity: 1; }
+
+    /* Collapsible Admin Menu */
+    .admin-menu-wrap { position: relative; display: none; }
+    .admin-dropdown {
+      position: absolute; top: calc(100% + 8px); right: 0; min-width: 225px;
+      background: var(--panel); backdrop-filter: blur(14px);
+      border: 1px solid var(--gold); border-radius: 14px; padding: 8px;
+      display: none; flex-direction: column; gap: 6px; z-index: 250;
+      box-shadow: 0 16px 36px rgba(0,0,0,.78);
+    }
+    .admin-dropdown.open { display: flex; }
+    .admin-dropdown .btn { width: 100%; justify-content: flex-start; border-radius: 10px; padding: 8px 12px; }
+
+    /* Floating Plaque & Interactive Hint */
+    .hall-banner {
+      position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+      text-align: center; pointer-events: none; z-index: 50;
+      text-shadow: 0 2px 14px rgba(0,0,0,.9);
+      transition: opacity .3s ease;
+    }
+    body.clean-view .hall-banner { opacity: 0; }
+    .hall-banner h1 {
+      font-family: 'Cinzel', serif; font-size: clamp(1rem, 2.2vw, 1.55rem);
+      color: var(--goldL); letter-spacing: .08em;
+    }
+    .hall-banner p {
+      font-family: 'Cormorant Garamond', serif; font-size: .95rem; color: #e8e0cf;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(5, 7, 6, .8);
+      backdrop-filter: blur(8px); display: none; align-items: center;
+      justify-content: center; padding: 16px; z-index: 300;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: #141815; border: 1px solid var(--gold); border-radius: 18px;
+      width: 100%; max-width: 560px; max-height: 86vh; overflow-y: auto;
+      padding: 20px; box-shadow: 0 24px 60px rgba(0,0,0,.85);
+    }
+    .modal-card h3 {
+      font-family: 'Cinzel', serif; color: var(--goldL); margin-bottom: 6px; font-size: 1.15rem;
+    }
+    .modal-card p { font-size: .84rem; color: #cfc9bc; margin-bottom: 12px; line-height: 1.45; }
+    .field-label { display: block; font-size: .76rem; color: var(--goldL); margin: 8px 0 4px; }
+    .input, select, textarea {
+      width: 100%; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.22);
+      border-radius: 10px; padding: 9px 11px; color: #fff; font-size: .84rem; font-family: inherit;
+    }
+    .mod-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12);
+      border-radius: 10px; padding: 9px 12px; margin-bottom: 7px; font-size: .82rem;
+    }
+    .toast {
+      position: fixed; bottom: 68px; left: 50%; transform: translateX(-50%);
+      background: #182019; border: 1px solid var(--gold); color: #fff;
+      padding: 9px 18px; border-radius: 999px; font-size: .82rem;
+      z-index: 500; display: none; box-shadow: 0 10px 28px rgba(0,0,0,.75);
+    }
+    @media (max-width: 640px) {
+      .hud-top, .hud-bottom { padding: 5px 9px; gap: 5px; }
+      .btn { padding: 5px 9px; font-size: .72rem; }
+      .hall-banner { top: 56px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="hallCanvas"></canvas>
+
+  <header class="hud-top">
+    <a class="btn" id="backWallBtn" href="https://sweetsolace-memorial-garden-1.netlify.app">🕊️ Sweet Solace</a>
+    <a class="btn" id="toGardenBtn" href="index.html">🌿 Garden Plot</a>
+    <button class="btn btn-gold" onclick="openModal('guestbookModal')">📖 Guestbook</button>
+    <button class="btn" id="candleBtn" onclick="lightCandle()">🕯️ Light Candles (<span id="candleTopCount">1</span>)</button>
+    <button class="btn" id="musicBtn" onclick="toggleMusic()">🎵 Music: Off</button>
+
+    <!-- Collapsible Host / Site Admin Menu -->
+    <div class="admin-menu-wrap" id="adminMenuWrap">
+      <button class="btn btn-gold" id="adminMenuToggle" onclick="toggleAdminMenu(event)">
+        ⚙️ Hall Host <span class="badge" id="pendingBadge">0</span>
+      </button>
+      <div class="admin-dropdown" id="adminDropdown">
+        <button class="btn" onclick="closeAdminMenu(); openShrineModal()">🏛️ Shrine & Linen</button>
+        <button class="btn" onclick="closeAdminMenu(); openMediaModal()">🖼️ Gallery & Video</button>
+        <button class="btn" onclick="closeAdminMenu(); openVistaModal()">🌅 Panoramic Vista</button>
+        <button class="btn" onclick="closeAdminMenu(); openPedestalModal()">🏆 3D Pedestals</button>
+        <button class="btn" onclick="closeAdminMenu(); openMusicModal()">🎼 Hall Music</button>
+        <button class="btn" onclick="closeAdminMenu(); openPrivacyModal()">🌐 Privacy & Invite</button>
+        <button class="btn" onclick="closeAdminMenu(); copyHostPasscode()">🔑 Copy Passcode</button>
+        <button class="btn" onclick="closeAdminMenu(); openModModal()">
+          🛡️ Pending Tributes <span class="badge" id="pendingBadgeInner">0</span>
+        </button>
+
+        <!-- Site Admin Only Controls -->
+        <button class="btn site-admin-only" style="display:none;" onclick="closeAdminMenu(); saGrantFamilyPlan()">👑 Grant Family Plan</button>
+        <label class="btn site-admin-only" style="display:none;" title="Set Default Hall Vista Backdrop">
+          🌅 Default Vista
+          <input type="file" id="defaultVistaUpload" accept="image/*" hidden />
+        </label>
+
+        <hr style="border:0;border-top:1px solid rgba(255,255,255,.14);margin:2px 0;" />
+        <button class="btn btn-exit" onclick="exitAdminMode()">🚪 Exit & Lock Admin</button>
+      </div>
+    </div>
+
+    <button class="btn" id="adminLockBtn" onclick="openAdminLogin()">🔒 Host Lock</button>
+  </header>
+
+  <div class="hall-banner">
+    <h1 id="hallBannerName">LOADING MEMORIAL HALL...</h1>
+    <p id="hallBannerDates"></p>
+  </div>
+
+  <nav class="hud-bottom">
+    <button class="btn active" onclick="focusHallView('grand', this)">🏛️ Grand Hall</button>
+    <button class="btn" onclick="focusHallView('shrine', this)">🖼️ Shrine</button>
+    <button class="btn" onclick="focusHallView('lectern', this)">📖 Guestbook</button>
+    <button class="btn" onclick="focusHallView('cinema', this)">🎬 Cinema Screen</button>
+    <button class="btn" onclick="focusHallView('gallery', this)">🎨 Wall Gallery</button>
+    <button class="btn" onclick="focusHallView('vista', this)">🌅 Open Colonnade</button>
+  </nav>
+
+  <button class="clean-toggle-btn" id="cleanToggleBtn" onclick="toggleCleanView()" title="Hide or show screen controls">
+    👁️ Clean View
+  </button>
+
+  <!-- Family Plan Upgrade Gate -->
+  <div id="familyGateModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>👑 Sweet Solace Family Plan Exclusive</h3>
+      <p id="familyGateMsg">The 3D Memorial Viewing Hall is an exclusive sanctuary reserved for Sweet Solace Family Plan memorials.</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+        <a class="btn" id="gateBackBtn" href="https://sweetsolace-memorial-garden-1.netlify.app">← Back to Wall</a>
+        <button class="btn btn-gold" onclick="closeModal('familyGateModal'); openAdminLogin()">🔑 Admin / Host Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Private Hall Gate -->
+  <div id="privateGateModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🔒 Private Memorial Viewing Hall</h3>
+      <p id="privateGateMsg">This Viewing Hall is private. Enter your Guest Invitation Code or Host Passcode.</p>
+      <input class="input" type="text" id="gateCodeInput" placeholder="Invitation Code or MEM-XXXX" />
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+        <a class="btn" href="https://sweetsolace-memorial-garden-1.netlify.app">← Back to Wall</a>
+        <button class="btn btn-gold" onclick="submitGateAccess()">Enter Hall</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Host / Admin Unlock Modal -->
+  <div id="adminLoginModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🔑 Viewing Hall Host / Admin Unlock</h3>
+      <p>Enter your Plot Host Passcode (<strong>MEM-XXXX</strong>) or Site Admin Master Passcode.</p>
+      <input class="input" type="password" id="adminPassInput" placeholder="Enter Passcode" onkeydown="if(event.key==='Enter') verifyAdmin()" />
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+        <button class="btn" onclick="closeModal('adminLoginModal')">Cancel</button>
+        <button class="btn btn-gold" onclick="verifyAdmin()">Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Guestbook Modal -->
+  <div id="guestbookModal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:600px;">
+      <h3>📖 Viewing Hall Guestbook</h3>
+      <p id="tributeNotice">Sign the open ledger on the glass lectern.</p>
+      <div id="guestbookFeed" style="max-height:220px;overflow-y:auto;margin-bottom:12px;"></div>
+      <input class="input" type="text" id="visitorName" placeholder="Your Name" style="margin-bottom:8px;" />
+      <textarea class="input" id="visitorMessage" rows="3" placeholder="Write a tribute or memory..."></textarea>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+        <button class="btn" onclick="closeModal('guestbookModal')">Close</button>
+        <button class="btn btn-gold" onclick="submitTribute()">Sign Guestbook</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pending Tributes Moderation -->
+  <div id="modModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🛡️ Pending Guestbook Entries</h3>
+      <div id="modList"></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+        <button class="btn" onclick="closeModal('modModal')">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shrine & Linen Customization Modal -->
+  <div id="shrineModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🏛️ Shrine & Linen Customization</h3>
+      <p>Customize the woven linen drapery color on the Stone Sanctuary & Lectern, or expand the Shrine into a Dual Companion Portrait.</p>
+      <label class="field-label">Woven Linen Drapery Color</label>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <input type="color" id="shrineColorInput" value="#8b1e24" style="width:48px;height:36px;border:0;background:none;cursor:pointer;" />
+        <button class="btn" onclick="document.getElementById('shrineColorInput').value='#8b1e24'">Royal Crimson</button>
+        <button class="btn" onclick="document.getElementById('shrineColorInput').value='#1f3a60'">Midnight Sapphire</button>
+        <button class="btn" onclick="document.getElementById('shrineColorInput').value='#234d32'">Emerald Velvet</button>
+        <button class="btn" onclick="document.getElementById('shrineColorInput').value='#6e4b8b'">Imperial Purple</button>
+        <button class="btn" onclick="document.getElementById('shrineColorInput').value='#d8cfc0'">Ivory Silk</button>
+      </div>
+
+      <label class="field-label" style="margin-top:12px;">Primary Portrait Image URL (or Upload)</label>
+      <div style="display:flex;gap:6px;">
+        <input class="input" type="url" id="shrinePic1Url" placeholder="https://..." />
+        <label class="btn" style="cursor:pointer;">📁 Upload<input type="file" accept="image/*" hidden onchange="uploadImageToInput(this, 'shrinePic1Url')" /></label>
+      </div>
+
+      <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-size:.84rem;cursor:pointer;">
+        <input type="checkbox" id="shrineDualCheck" onchange="document.getElementById('dualFields').style.display = this.checked ? 'block' : 'none'" />
+        <strong>Expand Shrine for Two Portraits (Husband & Wife / Companions)</strong>
+      </label>
+
+      <div id="dualFields" style="display:none;margin-top:8px;padding-left:10px;border-left:2px solid var(--gold);">
+        <label class="field-label">Companion Name</label>
+        <input class="input" type="text" id="shrineName2" placeholder="e.g. Eleanor Vance" />
+        <label class="field-label">Companion Portrait URL (or Upload)</label>
+        <div style="display:flex;gap:6px;">
+          <input class="input" type="url" id="shrinePic2Url" placeholder="https://..." />
+          <label class="btn" style="cursor:pointer;">📁 Upload<input type="file" accept="image/*" hidden onchange="uploadImageToInput(this, 'shrinePic2Url')" /></label>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+        <button class="btn" onclick="closeModal('shrineModal')">Cancel</button>
+        <button class="btn btn-gold" onclick="saveShrineSettings()">Save Shrine</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Wall Gallery & Cinema Screen Modal -->
+  <div id="mediaModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🖼️ Wall Gallery & Gigantic Cinema Screen</h3>
+      <p>Display a video on the right-hand Cinema Screen (Cloudinary MP4 or YouTube link) and place photos or animated GIFs in the 3 Wall Gallery frames.</p>
+
+      <label class="field-label">Cinema Screen Video URL (Cloudinary MP4 or YouTube link — leave blank for animated Welcome screen)</label>
+      <input class="input" type="url" id="hallVideoInput" placeholder="https://cloudinary.com or https://youtu.be..." />
+
+      <label class="field-label">Gallery Frame 1 (Image or Animated GIF URL / Upload)</label>
+      <div style="display:flex;gap:6px;">
+        <input class="input" type="url" id="frameUrl0" placeholder="https://..." />
+        <label class="btn" style="cursor:pointer;">📁<input type="file" accept="image/*" hidden onchange="uploadImageToInput(this, 'frameUrl0')" /></label>
+      </div>
+
+      <label class="field-label">Gallery Frame 2 (Image or Animated GIF URL / Upload)</label>
+      <div style="display:flex;gap:6px;">
+        <input class="input" type="url" id="frameUrl1" placeholder="https://..." />
+        <label class="btn" style="cursor:pointer;">📁<input type="file" accept="image/*" hidden onchange="uploadImageToInput(this, 'frameUrl1')" /></label>
+      </div>
+
+      <label class="field-label">Gallery Frame 3 (Image or Animated GIF URL / Upload)</label>
+      <div style="display:flex;gap:6px;">
+        <input class="input" type="url" id="frameUrl2" placeholder="https://..." />
+        <label class="btn" style="cursor:pointer;">📁<input type="file" accept="image/*" hidden onchange="uploadImageToInput(this, 'frameUrl2')" /></label>
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+        <button class="btn" onclick="closeModal('mediaModal')">Cancel</button>
+        <button class="btn btn-gold" onclick="saveMediaSettings()">Save Gallery & Video</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Open Colonnade Panoramic Vista Modal -->
+  <div id="vistaModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🌅 Open Colonnade Panoramic Backdrop</h3>
+      <p>Transform the open rear wall of the Hall into an outdoor vista using a still panorama, animated GIF, or looping video clip.</p>
+      <label class="field-label">Backdrop Tier Type</label>
+      <select class="input" id="vistaTypeSelect">
+        <option value="image">Tier 1 — High-Resolution Still Panorama</option>
+        <option value="gif">Tier 2 — Animated GIF Vista</option>
+        <option value="video">Tier 3 — Looping Outdoor Video Vista (MP4)</option>
+      </select>
+      <label class="field-label">Backdrop URL (or Upload Still/GIF)</label>
+      <div style="display:flex;gap:6px;">
+        <input class="input" type="url" id="vistaUrlInput" placeholder="https://..." />
+        <label class="btn" style="cursor:pointer;">📁 Upload<input type="file" accept="image/*" hidden onchange="uploadImageToInput(this, 'vistaUrlInput')" /></label>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+        <button class="btn" onclick="closeModal('vistaModal')">Cancel</button>
+        <button class="btn btn-gold" onclick="saveVistaSettings()">Apply Vista</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3D Keepsake Pedestals Modal -->
+  <div id="pedestalModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🏆 Place 3D Keepsake Pedestals on Marble Floor</h3>
+      <p>Place marble & gold pedestals anywhere on the Oriental marble floor to showcase keepsakes or tributes.</p>
+      <div id="pedestalList" style="margin-bottom:10px;"></div>
+      <label class="field-label">Keepsake Style</label>
+      <select class="input" id="pedTypeSelect">
+        <option value="urn">Golden Memorial Urn</option>
+        <option value="trophy">Crystal & Gold Award</option>
+        <option value="floral">White Rose Arrangement</option>
+        <option value="crown">Royal Tribute Crown</option>
+      </select>
+      <label class="field-label">Plaque Label</label>
+      <input class="input" type="text" id="pedLabelInput" placeholder="e.g. Beloved Father & Mentor" />
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div>
+          <label class="field-label">Floor Left ↔ Right (-8 to +8)</label>
+          <input class="input" type="number" id="pedXInput" value="-4" min="-8" max="8" step="0.5" />
+        </div>
+        <div>
+          <label class="field-label">Floor Front ↔ Back (-8 to +6)</label>
+          <input class="input" type="number" id="pedZInput" value="1" min="-8" max="6" step="0.5" />
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:space-between;margin-top:14px;">
+        <button class="btn btn-gold" onclick="addPedestalItem()">+ Place 3D Pedestal</button>
+        <button class="btn" onclick="closeModal('pedestalModal')">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hall Music Modal -->
+  <div id="musicModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🎼 Choose Viewing Hall Music</h3>
+      <select class="input" id="musicTrackSelect"></select>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+        <button class="btn" onclick="closeModal('musicModal')">Cancel</button>
+        <button class="btn btn-gold" onclick="saveHallMusic()">Save Selection</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Privacy & Guest Invitations Modal -->
+  <div id="privacyModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🌐 Viewing Hall Privacy & Guest Invitations</h3>
+      <select class="input" id="privacySelect">
+        <option value="public">🌍 Public (Listed in Viewing Halls)</option>
+        <option value="private">🔒 Private (Invitation Link Only)</option>
+      </select>
+      <label class="field-label">Guest Invitation Link</label>
+      <div style="display:flex;gap:6px;">
+        <input class="input" type="text" id="inviteLinkBox" readonly />
+        <button class="btn" onclick="copyInviteLink()">📋 Copy</button>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+        <button class="btn" onclick="closeModal('privacyModal')">Cancel</button>
+        <button class="btn btn-gold" onclick="savePrivacySettings()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const memorialId = (params.get('memorial') || '').trim();
+    const isClaim = params.get('claim') === '1';
+    const API_BASE = '/.netlify/functions/hall';
+    const MAIN_SITE = 'https://sweetsolace-memorial-garden-1.netlify.app';
+
+    let subAdminPass = sessionStorage.getItem('garden_pass_' + memorialId) || sessionStorage.getItem('garden_site_admin') || '';
+    let guestInviteCode = params.get('invite') || sessionStorage.getItem('garden_invite_' + memorialId) || '';
+    if (params.get('invite')) sessionStorage.setItem('garden_invite_' + memorialId, params.get('invite'));
+
+    let isSubAdmin = false, isSiteAdmin = false, plotData = null;
+    let candleCount = 1, candleLitThisVisit = sessionStorage.getItem('hall_lit_' + memorialId) === 'true';
+    let allTributes = [], musicCatalog = [], selectedTrackId = '', bgAudio = null, playing = false;
+
+    const backUrl = memorialId ? MAIN_SITE + '/' + encodeURIComponent(memorialId) : MAIN_SITE + '/';
+    document.getElementById('backWallBtn').href = backUrl;
+    document.getElementById('toGardenBtn').href = 'index.html?memorial=' + encodeURIComponent(memorialId);
+    const gateBack = document.getElementById('gateBackBtn');
+    if (gateBack) gateBack.href = backUrl;
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+    function openModal(id) { document.getElementById(id)?.classList.add('open'); }
+    function closeModal(id) { document.getElementById(id)?.classList.remove('open'); }
+
+    /* ============================================================
+       THREE.JS 3D MEMORIAL VIEWING HALL ENGINE
+    ============================================================ */
+    const canvas = document.getElementById('hallCanvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0d0c);
+    scene.fog = new THREE.FogExp2(0x0b0d0c, 0.016);
+
+    const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 140);
+    let camState = { yaw: 0, pitch: 0.03, x: 0, y: 3.1, z: 10.5, targetYaw: 0, targetPitch: 0.03, targetX: 0, targetY: 3.1, targetZ: 10.5 };
+
+    // Procedural Textures (Veined Oriental Marble & Woven Linen)
+    function makeMarbleTexture() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      g.fillStyle = '#e9e4da'; g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 45; i++) {
+        g.strokeStyle = i % 3 === 0 ? 'rgba(182,150,82,0.22)' : 'rgba(110,104,96,0.18)';
+        g.lineWidth = (i % 4) + 0.6;
+        g.beginPath();
+        let x = Math.random() * 512, y = 0; g.moveTo(x, y);
+        while (y < 512) { y += 32; x += (Math.random() - 0.5) * 44; g.lineTo(x, y); }
+        g.stroke();
+      }
+      g.strokeStyle = 'rgba(140,125,95,0.35)'; g.lineWidth = 2;
+      for (let t = 0; t <= 512; t += 128) {
+        g.beginPath(); g.moveTo(t, 0); g.lineTo(t, 512); g.stroke();
+        g.beginPath(); g.moveTo(0, t); g.lineTo(512, t); g.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(7, 8);
+      return tex;
+    }
+
+    function makeLinenTexture() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 256);
+      g.fillStyle = 'rgba(0,0,0,0.08)';
+      for (let y = 0; y < 256; y += 4) g.fillRect(0, y, 256, 1.5);
+      for (let x = 0; x < 256; x += 4) g.fillRect(x, 0, 1.5, 256);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(6, 6);
+      return tex;
+    }
+
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.85, roughness: 0.24 });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcbc3b4, roughness: 0.78, metalness: 0.05 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x24211d, roughness: 0.72 });
+    const linenMat = new THREE.MeshStandardMaterial({ color: 0x8b1e24, map: makeLinenTexture(), roughness: 0.88 });
+    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xdff5ff, transparent: true, opacity: 0.36, roughness: 0.1, metalness: 0.1 });
+
+    // Lighting & Grand Chandelier
+    scene.add(new THREE.AmbientLight(0xfff4df, 0.72));
+    const keyLight = new THREE.PointLight(0xffdf9e, 2.2, 42); keyLight.position.set(0, 8.8, 1); keyLight.castShadow = true; scene.add(keyLight);
+    const shrineSpot = new THREE.SpotLight(0xfff0cc, 2.6, 24, Math.PI / 4, 0.45); shrineSpot.position.set(0, 8.5, 3); shrineSpot.target.position.set(0, 2.8, -5.5); scene.add(shrineSpot, shrineSpot.target);
+
+    // Oriental Marble Floor & Coffered Ceiling
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 28), new THREE.MeshStandardMaterial({ map: makeMarbleTexture(), roughness: 0.22, metalness: 0.12 }));
+    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(24, 28), new THREE.MeshStandardMaterial({ color: 0x1a1714, roughness: 0.8 }));
+    ceiling.rotation.x = Math.PI / 2; ceiling.position.y = 10.5; scene.add(ceiling);
+
+    // Majestic Multi-Tier Crystal & Gold Chandelier
+    const chandelier = new THREE.Group(); chandelier.position.set(0, 8.6, 1);
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2), goldMat); chain.position.y = 1; chandelier.add(chain);
+    [2.1, 1.4, 0.75].forEach((r, idx) => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.055, 12, 48), goldMat);
+      ring.rotation.x = Math.PI / 2; ring.position.y = -idx * 0.55; chandelier.add(ring);
+      const count = 14 - idx * 3;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
+        const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), new THREE.MeshBasicMaterial({ color: 0xfff5d6 }));
+        crystal.position.set(Math.cos(a) * r, -idx * 0.55 - 0.14, Math.sin(a) * r);
+        chandelier.add(crystal);
+      }
+    });
+    scene.add(chandelier);
+
+    // Classical Fluted Columns (Left, Right & Open Back Colonnade)
+    function addColumn(x, z) {
+      const col = new THREE.Group(); col.position.set(x, 0, z);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.65, 1.15), stoneMat); base.position.y = 0.325;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 9.2, 24), stoneMat); shaft.position.y = 5.2; shaft.castShadow = true;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.65, 1.2), goldMat); cap.position.y = 10.1;
+      col.add(base, shaft, cap); scene.add(col);
+    }
+    [-9.5, 9.5].forEach(x => { [-9, -3, 3, 9].forEach(z => addColumn(x, z)); });
+    [-6.2, -2.1, 2.1, 6.2].forEach(x => addColumn(x, -11.5)); // Open Back Colonnade Arches
+
+    // Side Walls
+    const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(28, 10.5), wallMat); leftWall.rotation.y = Math.PI / 2; leftWall.position.set(-10.5, 5.25, 0); scene.add(leftWall);
+    const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(28, 10.5), wallMat); rightWall.rotation.y = -Math.PI / 2; rightWall.position.set(10.5, 5.25, 0); scene.add(rightWall);
+
+    // Open Rear Colonnade Panoramic Vista Backdrop (Still / GIF / Looping Video)
+    const vistaCanvas = document.createElement('canvas'); vistaCanvas.width = 1024; vistaCanvas.height = 512;
+    const vCtx = vistaCanvas.getContext('2d');
+    const grad = vCtx.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, '#132742'); grad.addColorStop(0.55, '#c97b4b'); grad.addColorStop(1, '#1c3326');
+    vCtx.fillStyle = grad; vCtx.fillRect(0, 0, 1024, 512);
+    const defaultVistaTex = new THREE.CanvasTexture(vistaCanvas);
+    const vistaMat = new THREE.MeshBasicMaterial({ map: defaultVistaTex });
+    const vistaPlane = new THREE.Mesh(new THREE.PlaneGeometry(28, 13.5), vistaMat);
+    vistaPlane.position.set(0, 5.5, -15.5); scene.add(vistaPlane);
+
+    // 2-Foot Hand-Crafted Stone Platform & Linen-Draped Shrine
+    const platform = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.65, 3.4), stoneMat);
+    platform.position.set(0, 0.325, -5.8); platform.receiveShadow = true; scene.add(platform);
+    const platformTrim = new THREE.Mesh(new THREE.BoxGeometry(6.95, 0.1, 3.55), goldMat);
+    platformTrim.position.set(0, 0.68, -5.8); scene.add(platformTrim);
+
+    const shrineAltar = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.35, 1.6), linenMat);
+    shrineAltar.position.set(0, 1.35, -5.8); scene.add(shrineAltar);
+
+    // Primary & Dual Companion Portrait Frames on Shrine
+    function makePortraitCanvas(label) {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 640;
+      const g = c.getContext('2d');
+      g.fillStyle = '#1b1916'; g.fillRect(0, 0, 512, 640);
+      g.strokeStyle = '#d4af37'; g.lineWidth = 10; g.strokeRect(20, 20, 472, 600);
+      g.fillStyle = '#f3e09e'; g.font = 'bold 28px Cinzel, serif'; g.textAlign = 'center';
+      g.fillText(label, 256, 320);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const frame1Group = new THREE.Group(); frame1Group.position.set(0, 3.55, -5.8);
+    const frame1Border = new THREE.Mesh(new THREE.BoxGeometry(2.15, 2.75, 0.16), goldMat);
+    const portrait1Mat = new THREE.MeshBasicMaterial({ map: makePortraitCanvas('PORTRAIT') });
+
+    const frame1Art = new THREE.Mesh(new THREE.PlaneGeometry(1.88, 2.48), portrait1Mat);
+    frame1Art.position.z = 0.09;
+    frame1Group.add(frame1Border, frame1Art);
+    scene.add(frame1Group);
+
+    const frame2Group = new THREE.Group();
+    frame2Group.position.set(1.25, 3.55, -5.8);
+    frame2Group.visible = false;
+    const frame2Border = new THREE.Mesh(new THREE.BoxGeometry(2.15, 2.75, 0.16), goldMat);
+    const portrait2Mat = new THREE.MeshBasicMaterial({ map: makePortraitCanvas('COMPANION') });
+    const frame2Art = new THREE.Mesh(new THREE.PlaneGeometry(1.88, 2.48), portrait2Mat);
+    frame2Art.position.z = 0.09;
+    frame2Group.add(frame2Border, frame2Art);
+    scene.add(frame2Group);
+
+    // Flanking Tall Sanctuary Candles on Platform
+    const flames = [];
+    [-2.65, 2.65].forEach(cx => {
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 1.35, 16), goldMat);
+      stand.position.set(cx, 1.35, -5.3);
+      const wax = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.75, 16), new THREE.MeshStandardMaterial({ color: 0xfbf5e6 }));
+      wax.position.set(cx, 2.35, -5.3);
+      const flame = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffb338 }));
+      flame.scale.set(0.7, 1.6, 0.7);
+      flame.position.set(cx, 2.84, -5.3);
+      flames.push(flame);
+      scene.add(stand, wax, flame);
+    });
+
+    // Glass Lectern with Matching Linen Drape & Open Guestbook (Left of Shrine)
+    const lecternGroup = new THREE.Group();
+    lecternGroup.position.set(-4.3, 0, -3.6);
+    lecternGroup.rotation.y = 0.38;
+    const lecBase = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.14, 0.9), goldMat);
+    lecBase.position.y = 0.07;
+    const lecPillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.95, 0.28), glassMat);
+    lecPillar.position.y = 1.05;
+    const lecDrape = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.45, 0.34), linenMat);
+    lecDrape.position.y = 1.15;
+    const lecTop = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.08, 1.0), glassMat);
+    lecTop.position.y = 2.08;
+    lecTop.rotation.x = 0.26;
+    const guestbookMesh = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.09, 0.66), new THREE.MeshStandardMaterial({ color: 0xf7eed8 }));
+    guestbookMesh.position.set(0, 2.15, 0);
+    guestbookMesh.rotation.x = 0.26;
+    guestbookMesh.userData = { interactive: 'guestbook' };
+    lecternGroup.add(lecBase, lecPillar, lecDrape, lecTop, guestbookMesh);
+    scene.add(lecternGroup);
+
+    // Gigantic Cinema Screen (Right of Shrine — Animated Welcome or Video)
+    const cinemaGroup = new THREE.Group();
+    cinemaGroup.position.set(5.4, 3.2, -4.4);
+    cinemaGroup.rotation.y = -0.46;
+    const cinemaBezel = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.75, 0.18), goldMat);
+    const welcomeCanvas = document.createElement('canvas');
+    welcomeCanvas.width = 1024;
+    welcomeCanvas.height = 576;
+    const wCtx = welcomeCanvas.getContext('2d');
+    const welcomeTex = new THREE.CanvasTexture(welcomeCanvas);
+    const cinemaMat = new THREE.MeshBasicMaterial({ map: welcomeTex });
+    const cinemaScreen = new THREE.Mesh(new THREE.PlaneGeometry(4.35, 2.5), cinemaMat);
+    cinemaScreen.position.z = 0.11;
+    cinemaScreen.userData = { interactive: 'cinema' };
+    cinemaGroup.add(cinemaBezel, cinemaScreen);
+    scene.add(cinemaGroup);
+
+    // 3 Expandable Wall Gallery Frames (Left & Right Columns)
+    const gallerySlots = [
+      { pos: [-9.85, 3.4, -5.5], rotY: Math.PI / 2 },
+      { pos: [-9.85, 3.4, 0.2], rotY: Math.PI / 2 },
+      { pos: [9.85, 3.4, 0.2], rotY: -Math.PI / 2 }
+    ];
+    const galleryMeshes = gallerySlots.map((slot, idx) => {
+      const g = new THREE.Group();
+      g.position.set(...slot.pos);
+      g.rotation.y = slot.rotY;
+      const border = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.95, 0.14), goldMat);
+      const artMat = new THREE.MeshBasicMaterial({ map: makePortraitCanvas('GALLERY SLOT ' + (idx + 1)) });
+      const art = new THREE.Mesh(new THREE.PlaneGeometry(2.36, 1.72), artMat);
+      art.position.z = 0.08;
+      art.userData = { interactive: 'gallery', index: idx };
+      g.add(border, art);
+      scene.add(g);
+      return art;
+    });
+
+    // Dynamic 3D Pedestals Container
+    const pedestalsGroup = new THREE.Group();
+    scene.add(pedestalsGroup);
+
+    /* ============================================================
+       CAMERA WALK-AROUND, RAYCASTER CLICKS & RENDER LOOP
+    ============================================================ */
+    let dragging = false, sx = 0, sy = 0, downX = 0, downY = 0;
+
+    canvas.addEventListener('mousedown', e => {
+      dragging = true; sx = e.clientX; sy = e.clientY; downX = e.clientX; downY = e.clientY;
+    });
+    window.addEventListener('mouseup', e => {
+      if (dragging && Math.hypot(e.clientX - downX, e.clientY - downY) < 6) handleHallClick(e.clientX, e.clientY);
+      dragging = false;
+    });
+    canvas.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      camState.targetYaw -= (e.clientX - sx) * 0.0045;
+      camState.targetPitch = Math.max(-0.35, Math.min(0.45, camState.targetPitch - (e.clientY - sy) * 0.003));
+      sx = e.clientX; sy = e.clientY;
+    });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      camState.targetZ = Math.max(-2.5, Math.min(12.2, camState.targetZ + e.deltaY * 0.006));
+    }, { passive: false });
+
+    canvas.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) {
+        dragging = true;
+        sx = downX = e.touches[0].clientX;
+        sy = downY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchmove', e => {
+      if (e.touches.length === 1 && dragging) {
+        camState.targetYaw -= (e.touches[0].clientX - sx) * 0.005;
+        camState.targetPitch = Math.max(-0.35, Math.min(0.45, camState.targetPitch - (e.touches[0].clientY - sy) * 0.0035));
+        sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchend', e => {
+      if (dragging && e.changedTouches[0] && Math.hypot(e.changedTouches[0].clientX - downX, e.changedTouches[0].clientY - downY) < 8) {
+        handleHallClick(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+      }
+      dragging = false;
+    });
+
+    function focusHallView(preset, btn) {
+      document.querySelectorAll('.hud-bottom .btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      if (preset === 'grand') camState = { ...camState, targetX: 0, targetY: 3.1, targetZ: 10.5, targetYaw: 0, targetPitch: 0.03 };
+      if (preset === 'shrine') camState = { ...camState, targetX: 0, targetY: 3.2, targetZ: 0.4, targetYaw: 0, targetPitch: 0.02 };
+      if (preset === 'lectern') camState = { ...camState, targetX: -2.4, targetY: 2.5, targetZ: -0.6, targetYaw: 0.45, targetPitch: -0.14 };
+      if (preset === 'cinema') camState = { ...camState, targetX: 2.6, targetY: 3.1, targetZ: -0.4, targetYaw: -0.5, targetPitch: 0.02 };
+      if (preset === 'gallery') camState = { ...camState, targetX: -3.2, targetY: 3.3, targetZ: -1.5, targetYaw: 1.35, targetPitch: 0 };
+      if (preset === 'vista') camState = { ...camState, targetX: 0, targetY: 3.6, targetZ: -3.2, targetYaw: 0, targetPitch: 0.05 };
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    function handleHallClick(cx, cy) {
+      pointer.x = (cx / window.innerWidth) * 2 - 1;
+      pointer.y = -(cy / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([guestbookMesh, cinemaScreen, ...galleryMeshes], false);
+      if (!hits.length) return;
+      const hit = hits[0].object.userData;
+      if (hit.interactive === 'guestbook') openModal('guestbookModal');
+      if (hit.interactive === 'cinema' && (isSubAdmin || isSiteAdmin)) openMediaModal();
+      if (hit.interactive === 'gallery' && (isSubAdmin || isSiteAdmin)) openMediaModal();
+    }
+
+    let videoEl = null, welcomePhase = 0;
+    function drawWelcomeScreen(t) {
+      if (videoEl && !videoEl.paused) return;
+      wCtx.fillStyle = '#0f1311'; wCtx.fillRect(0, 0, 1024, 576);
+      wCtx.strokeStyle = '#d4af37'; wCtx.lineWidth = 8; wCtx.strokeRect(24, 24, 976, 528);
+      const pulse = 0.82 + Math.sin(t * 2.2) * 0.18;
+      wCtx.fillStyle = `rgba(243, 224, 158, ${pulse})`;
+      wCtx.font = 'bold 54px Cinzel, serif'; wCtx.textAlign = 'center';
+      wCtx.fillText('WELCOME TO OUR HALL', 512, 265);
+      wCtx.fillStyle = '#d9d2c5'; wCtx.font = 'italic 30px Cormorant Garamond, serif';
+      wCtx.fillText(plotData?.full_name || 'In Loving Celebration & Eternal Honor', 512, 330);
+      welcomeTex.needsUpdate = true;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      welcomePhase += 0.016;
+      camState.x += (camState.targetX - camState.x) * 0.08;
+      camState.y += (camState.targetY - camState.y) * 0.08;
+      camState.z += (camState.targetZ - camState.z) * 0.08;
+      camState.yaw += (camState.targetYaw - camState.yaw) * 0.08;
+      camState.pitch += (camState.targetPitch - camState.pitch) * 0.08;
+
+      camera.position.set(camState.x, camState.y, camState.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = camState.yaw;
+      camera.rotation.x = camState.pitch;
+
+      chandelier.rotation.y += 0.0015;
+      flames.forEach((f, i) => {
+        f.scale.y = 1.5 + Math.sin(welcomePhase * 9 + i) * 0.22;
+      });
+      drawWelcomeScreen(welcomePhase);
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    /* ============================================================
+       UI HELPERS, MEDIA APPLY & SUPABASE SYNC
+    ============================================================ */
+    function toggleCleanView() {
+      const isClean = document.body.classList.toggle('clean-view');
+      document.getElementById('cleanToggleBtn').textContent = isClean ? '👁️ Show UI' : '👁️ Clean View';
+      closeAdminMenu();
+    }
+    function toggleAdminMenu(e) { e?.stopPropagation(); document.getElementById('adminDropdown')?.classList.toggle('open'); }
+    function closeAdminMenu() { document.getElementById('adminDropdown')?.classList.remove('open'); }
+    document.addEventListener('click', e => { if (!e.target.closest('#adminMenuWrap')) closeAdminMenu(); });
+    function openAdminLogin() { openModal('adminLoginModal'); setTimeout(() => document.getElementById('adminPassInput')?.focus(), 50); }
+
+    function updateAdminUI() {
+      const unlocked = isSubAdmin || isSiteAdmin;
+      document.getElementById('adminMenuWrap').style.display = unlocked ? 'inline-block' : 'none';
+      document.getElementById('adminLockBtn').style.display = unlocked ? 'none' : 'inline-flex';
+      document.querySelectorAll('.site-admin-only').forEach(el => el.style.display = isSiteAdmin ? 'inline-flex' : 'none');
+    }
+
+    function exitAdminMode() {
+      closeAdminMenu();
+      document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
+      subAdminPass = ''; isSubAdmin = false; isSiteAdmin = false;
+      sessionStorage.removeItem('garden_pass_' + memorialId);
+      sessionStorage.removeItem('garden_site_admin');
+      const u = new URL(location.href);
+      if (u.searchParams.has('claim')) { u.searchParams.delete('claim'); history.replaceState({}, '', u.toString()); }
+      updateAdminUI(); renderTributes();
+      toast('🔒 Exited Admin Mode.');
+    }
+
+    async function verifyAdmin() {
+      const val = document.getElementById('adminPassInput').value.trim();
+      if (!val) return;
+      subAdminPass = val; sessionStorage.setItem('garden_pass_' + memorialId, val);
+      closeModal('adminLoginModal'); document.getElementById('adminPassInput').value = '';
+      await sync();
+      if (isSubAdmin || isSiteAdmin) toast(isSiteAdmin ? 'Site Admin unlocked!' : 'Hall Host unlocked!');
+      else { subAdminPass = ''; sessionStorage.removeItem('garden_pass_' + memorialId); toast('Invalid passcode.'); }
+    }
+
+    function copyHostPasscode() {
+      if (!subAdminPass) return;
+      navigator.clipboard.writeText(subAdminPass);
+      toast('Host Passcode copied: ' + subAdminPass);
+    }
+
+    function uploadImageToInput(fileInput, targetInputId) {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = () => { document.getElementById(targetInputId).value = r.result; toast('Image ready — click Save to apply.'); };
+      r.readAsDataURL(file);
+    }
+
+    function applyTextureFromUrl(url, material) {
+      if (!url) return;
+      if (/\.(mp4|webm|ogg)(\?|$)/i.test(url)) {
+        const v = document.createElement('video');
+        v.src = url; v.crossOrigin = 'anonymous'; v.loop = true; v.muted = true; v.playsInline = true;
+        v.play().catch(() => {});
+        const vTex = new THREE.VideoTexture(v);
+        material.map = vTex; material.needsUpdate = true;
+        return v;
+      }
+      const loader = new THREE.TextureLoader();
+      loader.setCrossOrigin('anonymous');
+      loader.load(url, tex => { material.map = tex; material.needsUpdate = true; });
+      return null;
+    }
+
+    function applyHallSceneData(p, defaultVistaUrl) {
+      plotData = p;
+      document.title = p.full_name + ' — 3D Memorial Viewing Hall';
+      document.getElementById('hallBannerName').textContent = p.full_name.toUpperCase();
+      document.getElementById('hallBannerDates').textContent = p.dates || '';
+      candleCount = p.candle_count || 1;
+      document.getElementById('candleTopCount').textContent = candleCount;
+      selectedTrackId = p.music_track_id || '';
+
+      // Linen color (keeps woven texture)
+      if (p.hall_linen_color) linenMat.color.set(p.hall_linen_color);
+
+      // Single vs Dual Portrait Shrine
+      if (p.portrait_url) applyTextureFromUrl(p.portrait_url, portrait1Mat);
+      if (p.hall_dual_portrait) {
+                frame1Group.position.x = -1.25;
+        frame2Group.visible = true;
+        if (p.hall_portrait_2_url) applyTextureFromUrl(p.hall_portrait_2_url, portrait2Mat);
+      } else {
+        frame1Group.position.x = 0;
+        frame2Group.visible = false;
+      }
+
+      // Cinema Screen Video (or default animated Welcome screen)
+      if (p.hall_video_url) {
+        videoEl = applyTextureFromUrl(p.hall_video_url, cinemaMat);
+      } else {
+        videoEl = null;
+        cinemaMat.map = welcomeTex;
+        cinemaMat.needsUpdate = true;
+      }
+
+      // Panoramic Vista Backdrop
+      const vista = p.hall_vista_url || defaultVistaUrl;
+      if (vista) applyTextureFromUrl(vista, vistaMat);
+
+      // 3 Wall Gallery Frames
+      const frames = Array.isArray(p.hall_frames) ? p.hall_frames : [];
+      galleryMeshes.forEach((mesh, idx) => {
+        if (frames[idx]) applyTextureFromUrl(frames[idx], mesh.material);
+      });
+
+      // 3D Pedestals on Oriental Marble Floor
+      while (pedestalsGroup.children.length) {
+        pedestalsGroup.remove(pedestalsGroup.children[0]);
+      }
+      const items = Array.isArray(p.hall_items) ? p.hall_items : [];
+      items.forEach(item => {
+        const g = new THREE.Group();
+        g.position.set(Number(item.x) || 0, 0, Number(item.z) || 0);
+        const ped = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.5, 0.9), stoneMat);
+        ped.position.y = 0.75;
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.1, 1.02), goldMat);
+        cap.position.y = 1.55;
+        let topObj;
+        if (item.type === 'trophy') topObj = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 1), goldMat);
+        else if (item.type === 'floral') topObj = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 1), new THREE.MeshStandardMaterial({ color: 0xf7e7e9 }));
+        else if (item.type === 'crown') topObj = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.09, 10, 24), goldMat);
+        else topObj = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.55, 20), goldMat);
+        topObj.position.y = 1.92;
+        g.add(ped, cap, topObj);
+        pedestalsGroup.add(g);
+      });
+    }
+
+    async function api(method = 'GET', body = null) {
+      const q = '?memorial=' + encodeURIComponent(memorialId) + (isClaim ? '&claim=1' : '');
+      const headers = { 'Content-Type': 'application/json' };
+      if (subAdminPass) headers['x-subadmin-pass'] = subAdminPass;
+      if (guestInviteCode) headers['x-invite-code'] = guestInviteCode;
+      const res = await fetch(API_BASE + q, { method, headers, body: body ? JSON.stringify(body) : undefined });
+      const data = await res.json();
+      if (!res.ok) {
+        const err = new Error(data.error || 'Request failed');
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
+      return data;
+    }
+
+    async function sync() {
+      if (!memorialId) {
+        document.getElementById('hallBannerName').textContent = 'SELECT A FAMILY MEMORIAL';
+        return;
+      }
+      try {
+        const data = await api('GET');
+        closeModal('familyGateModal');
+        closeModal('privateGateModal');
+        if (data.claimPasscode && !subAdminPass) {
+          subAdminPass = data.claimPasscode;
+          sessionStorage.setItem('garden_pass_' + memorialId, subAdminPass);
+          toast('Hall Host Passcode (' + subAdminPass + ') unlocked!');
+        }
+        isSubAdmin = !!data.isSubAdmin;
+        isSiteAdmin = !!data.isSiteAdmin;
+        if (isSiteAdmin) sessionStorage.setItem('garden_site_admin', subAdminPass);
+        musicCatalog = data.catalog || [];
+        updateAdminUI();
+        if (data.plot) applyHallSceneData(data.plot, data.defaultVistaUrl);
+        if (Array.isArray(data.tributes)) {
+          allTributes = data.tributes;
+          renderTributes();
+        }
+      } catch (err) {
+        if (err.data?.requiresFamilyPlan) {
+          document.getElementById('familyGateMsg').textContent = err.message;
+          openModal('familyGateModal');
+        } else if (err.status === 403 || err.data?.lockedPrivate) {
+          document.getElementById('privateGateMsg').textContent = err.message;
+          openModal('privateGateModal');
+        } else {
+          document.getElementById('hallBannerName').textContent = 'HALL UNAVAILABLE';
+          document.getElementById('hallBannerDates').textContent = err.message;
+        }
+      }
+    }
+
+    function submitGateAccess() {
+      const val = document.getElementById('gateCodeInput').value.trim();
+      if (!val) return;
+      if (val.toUpperCase().startsWith('MEM-') || val.length > 8) {
+        subAdminPass = val;
+        sessionStorage.setItem('garden_pass_' + memorialId, val);
+      } else {
+        guestInviteCode = val;
+        sessionStorage.setItem('garden_invite_' + memorialId, val);
+      }
+      sync();
+    }
+
+    /* GUESTBOOK & CANDLES */
+    function renderTributes() {
+      const feed = document.getElementById('guestbookFeed');
+      feed.innerHTML = '';
+      const approved = allTributes.filter(t => t.status === 'approved');
+      const pending = allTributes.filter(t => t.status === 'pending');
+      document.getElementById('pendingBadge').textContent = pending.length;
+      document.getElementById('pendingBadgeInner').textContent = pending.length;
+
+      approved.forEach(t => {
+        const div = document.createElement('div');
+        div.className = 'mod-item';
+        const box = document.createElement('div');
+        const strong = document.createElement('strong');
+        strong.textContent = t.author || 'Guest';
+        const msg = document.createElement('div');
+        msg.textContent = t.message || '';
+        box.append(strong, msg);
+        div.appendChild(box);
+        if (isSubAdmin || isSiteAdmin) {
+          const del = document.createElement('button');
+          del.className = 'btn btn-exit';
+          del.textContent = 'Remove';
+          del.onclick = () => moderateTribute(t.id, 'delete');
+          div.appendChild(del);
+        }
+        feed.appendChild(div);
+      });
+      if (!approved.length) feed.textContent = 'Be the first to sign the Viewing Hall Guestbook.';
+    }
+
+    async function submitTribute() {
+      const visitor_name = document.getElementById('visitorName').value.trim() || 'A Loving Guest';
+      const message = document.getElementById('visitorMessage').value.trim();
+      if (!message) { toast('Please write a message first.'); return; }
+      try {
+        await api('POST', { action: 'add_tribute', visitor_name, message });
+        document.getElementById('visitorName').value = '';
+        document.getElementById('visitorMessage').value = '';
+        toast((isSubAdmin || isSiteAdmin) ? 'Entry added to Guestbook!' : 'Entry sent for Host approval.');
+        await sync();
+      } catch (err) { toast(err.message); }
+    }
+
+    function openModModal() {
+      const list = document.getElementById('modList');
+      list.innerHTML = '';
+      const pending = allTributes.filter(t => t.status === 'pending');
+      if (!pending.length) {
+        list.textContent = 'No pending entries.';
+      } else {
+        pending.forEach(t => {
+          const row = document.createElement('div');
+          row.className = 'mod-item';
+          const info = document.createElement('div');
+          const st = document.createElement('strong');
+          st.textContent = t.author || 'Guest';
+          const ms = document.createElement('div');
+          ms.textContent = t.message || '';
+          info.append(st, ms);
+          const acts = document.createElement('div');
+          acts.style.cssText = 'display:flex;gap:6px;';
+          const b1 = document.createElement('button');
+          b1.className = 'btn btn-gold';
+          b1.textContent = 'Approve';
+          b1.onclick = () => moderateTribute(t.id, 'approve');
+          const b2 = document.createElement('button');
+          b2.className = 'btn btn-exit';
+          b2.textContent = 'Delete';
+          b2.onclick = () => moderateTribute(t.id, 'delete');
+          acts.append(b1, b2);
+          row.append(info, acts);
+          list.appendChild(row);
+        });
+      }
+      openModal('modModal');
+    }
+
+    async function moderateTribute(tributeId, decision) {
+      try {
+        await api('POST', { action: decision === 'approve' ? 'approve_tribute' : 'delete_tribute', tributeId });
+        toast(decision === 'approve' ? 'Entry approved.' : 'Entry removed.');
+        await sync();
+        if (document.getElementById('modModal').classList.contains('open')) openModModal();
+      } catch (err) { toast(err.message); }
+    }
+
+    async function lightCandle() {
+      if (candleLitThisVisit) { toast('Sanctuary candles are already glowing for your visit.'); return; }
+      candleLitThisVisit = true;
+      sessionStorage.setItem('hall_lit_' + memorialId, 'true');
+      candleCount++;
+      document.getElementById('candleTopCount').textContent = candleCount;
+      try {
+        const res = await api('POST', { action: 'light_candle' });
+        if (typeof res.candle_count === 'number') {
+          candleCount = res.candle_count;
+          document.getElementById('candleTopCount').textContent = candleCount;
+        }
+        toast('🕯️ Sanctuary candles lit in eternal honor.');
+      } catch (err) { console.error(err); }
+    }
+
+    /* SHRINE, GALLERY, VIDEO, VISTA & PEDESTAL HOST CONTROLS */
+    function openShrineModal() {
+      document.getElementById('shrineColorInput').value = plotData?.hall_linen_color || '#8b1e24';
+      document.getElementById('shrinePic1Url').value = plotData?.portrait_url || '';
+      const dual = !!plotData?.hall_dual_portrait;
+      document.getElementById('shrineDualCheck').checked = dual;
+      document.getElementById('dualFields').style.display = dual ? 'block' : 'none';
+      document.getElementById('shrineName2').value = plotData?.hall_portrait_2_name || '';
+      document.getElementById('shrinePic2Url').value = plotData?.hall_portrait_2_url || '';
+      openModal('shrineModal');
+    }
+
+    async function saveShrineSettings() {
+      try {
+        await api('POST', {
+          action: 'update_hall',
+          hall_linen_color: document.getElementById('shrineColorInput').value,
+          portrait_url: document.getElementById('shrinePic1Url').value.trim(),
+          hall_dual_portrait: document.getElementById('shrineDualCheck').checked,
+          hall_portrait_2_name: document.getElementById('shrineName2').value.trim(),
+          hall_portrait_2_url: document.getElementById('shrinePic2Url').value.trim()
+        });
+        closeModal('shrineModal');
+        toast('🏛️ Shrine & linen updated!');
+        await sync();
+      } catch (err) { toast(err.message); }
+    }
+
+    function openMediaModal() {
+      document.getElementById('hallVideoInput').value = plotData?.hall_video_url || '';
+      const f = Array.isArray(plotData?.hall_frames) ? plotData.hall_frames : [];
+      document.getElementById('frameUrl0').value = f[0] || '';
+      document.getElementById('frameUrl1').value = f[1] || '';
+      document.getElementById('frameUrl2').value = f[2] || '';
+      openModal('mediaModal');
+    }
+
+    async function saveMediaSettings() {
+      try {
+        await api('POST', {
+          action: 'update_hall',
+          hall_video_url: document.getElementById('hallVideoInput').value.trim(),
+          hall_frames: [
+            document.getElementById('frameUrl0').value.trim(),
+            document.getElementById('frameUrl1').value.trim(),
+            document.getElementById('frameUrl2').value.trim()
+          ]
+        });
+        closeModal('mediaModal');
+        toast('🖼️ Gallery & Cinema Screen updated!');
+        await sync();
+      } catch (err) { toast(err.message); }
+    }
+
+    function openVistaModal() {
+      document.getElementById('vistaTypeSelect').value = plotData?.hall_vista_type || 'image';
+      document.getElementById('vistaUrlInput').value = plotData?.hall_vista_url || '';
+      openModal('vistaModal');
+    }
+
+    async function saveVistaSettings() {
+      try {
+        await api('POST', {
+          action: 'update_hall',
+          hall_vista_type: document.getElementById('vistaTypeSelect').value,
+          hall_vista_url: document.getElementById('vistaUrlInput').value.trim()
+        });
+        closeModal('vistaModal');
+        toast('🌅 Panoramic Vista applied!');
+        await sync();
+      } catch (err) { toast(err.message); }
+    }
+
+    function openPedestalModal() {
+      renderPedestalList();
+      openModal('pedestalModal');
+    }
+
+    function renderPedestalList() {
+      const list = document.getElementById('pedestalList');
+      list.innerHTML = '';
+      const items = Array.isArray(plotData?.hall_items) ? plotData.hall_items : [];
+      items.forEach((it, idx) => {
+        const row = document.createElement('div');
+        row.className = 'mod-item';
+        row.textContent = (it.label || it.type) + ' (X:' + it.x + ', Z:' + it.z + ')';
+        const del = document.createElement('button');
+        del.className = 'btn btn-exit';
+        del.textContent = 'Remove';
+        del.onclick = async () => {
+          const next = items.filter((_, i) => i !== idx);
+          await api('POST', { action: 'update_hall', hall_items: next });
+          await sync();
+          renderPedestalList();
+        };
+        row.appendChild(del);
+        list.appendChild(row);
+      });
+    }
+
+    async function addPedestalItem() {
+      const items = Array.isArray(plotData?.hall_items) ? [...plotData.hall_items] : [];
+      items.push({
+        type: document.getElementById('pedTypeSelect').value,
+        label: document.getElementById('pedLabelInput').value.trim() || 'Tribute Keepsake',
+        x: parseFloat(document.getElementById('pedXInput').value) || 0,
+        z: parseFloat(document.getElementById('pedZInput').value) || 0
+      });
+      await api('POST', { action: 'update_hall', hall_items: items });
+      document.getElementById('pedLabelInput').value = '';
+      toast('🏆 3D Pedestal placed on marble floor!');
+      await sync();
+      renderPedestalList();
+    }
+
+    /* MUSIC, PRIVACY & SITE ADMIN CONTROLS */
+    function openMusicModal() {
+      const sel = document.getElementById('musicTrackSelect');
+      sel.innerHTML = '';
+      const noneOpt = document.createElement('option');
+      noneOpt.value = '';
+      noneOpt.textContent = '— No Music —';
+      sel.appendChild(noneOpt);
+      musicCatalog.forEach(tr => {
+        const opt = document.createElement('option');
+        opt.value = tr.id;
+        opt.textContent = tr.title + (tr.category ? ' — ' + tr.category : '');
+        if (String(tr.id) === String(selectedTrackId)) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      openModal('musicModal');
+    }
+
+    async function saveHallMusic() {
+      const trackId = document.getElementById('musicTrackSelect').value;
+      await api('POST', { action: 'update_music', music_track_id: trackId || null });
+      selectedTrackId = trackId;
+      closeModal('musicModal');
+      if (bgAudio) { bgAudio.pause(); bgAudio = null; playing = false; }
+      document.getElementById('musicBtn').textContent = '🎵 Music: Off';
+      await sync();
+      toast('🎼 Hall music updated!');
+    }
+
+    function toggleMusic() {
+      const btn = document.getElementById('musicBtn');
+      const tr = musicCatalog.find(x => String(x.id) === String(selectedTrackId)) || musicCatalog[0];
+      const streamUrl = tr?.mp3_url || tr?.audio_url;
+      if (!streamUrl) { toast('No approved track selected yet.'); return; }
+      if (!bgAudio || bgAudio.src !== streamUrl) {
+        if (bgAudio) bgAudio.pause();
+        bgAudio = new Audio(streamUrl);
+        bgAudio.loop = true;
+      }
+      if (playing) {
+        bgAudio.pause();
+        playing = false;
+        btn.textContent = '🎵 Music: Off';
+      } else {
+        bgAudio.play().then(() => {
+          playing = true;
+          btn.textContent = '🎵 Music: On';
+        }).catch(() => toast('Tap again to allow audio.'));
+      }
+    }
+
+    function openPrivacyModal() {
+      document.getElementById('privacySelect').value = plotData?.visibility || 'public';
+      document.getElementById('inviteLinkBox').value = location.origin + location.pathname + '?memorial=' + encodeURIComponent(memorialId);
+      openModal('privacyModal');
+    }
+
+    function copyInviteLink() {
+      navigator.clipboard.writeText(document.getElementById('inviteLinkBox').value);
+      toast('📋 Guest link copied!');
+    }
+
+    async function savePrivacySettings() {
+      const visibility = document.getElementById('privacySelect').value;
+      const res = await api('POST', { action: 'update_privacy', visibility });
+      if (res.inviteCode) {
+        document.getElementById('inviteLinkBox').value = location.origin + location.pathname + '?memorial=' + encodeURIComponent(memorialId) + '&invite=' + encodeURIComponent(res.inviteCode);
+      }
+      toast('🌐 Privacy updated!');
+      await sync();
+    }
+
+    async function saGrantFamilyPlan() {
+      await api('POST', { action: 'admin_set_plan', plan_tier: 'family' });
+      toast('👑 Family Plan unlocked for this memorial!');
+      await sync();
+    }
+
+    document.getElementById('defaultVistaUpload')?.addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file || !isSiteAdmin) return;
+      const r = new FileReader();
+      r.onload = async () => {
+        await api('POST', { action: 'update_default_vista', vistaUrl: r.result });
+        toast('🌅 Default Hall Vista updated!');
+        await sync();
+      };
+      r.readAsDataURL(file);
+    });
+
+    sync();
+  </script>
+</body>
+</html>
+
