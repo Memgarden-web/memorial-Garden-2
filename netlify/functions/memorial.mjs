@@ -18,7 +18,7 @@ export default async (req) => {
   const memorialId = (url.searchParams.get('memorial') || '').trim();
   const providedPass = (req.headers.get('x-subadmin-pass') || '').trim();
   const inviteCode = (req.headers.get('x-invite-code') || url.searchParams.get('invite') || '').trim();
-  const mainSiteUrl = (process.env.MAIN_SITE_URL || 'https://sweetsolace-memorial-garden-1.netlify.app/').replace(/\/$/, '');
+  const mainSiteUrl = (process.env.MAIN_SITE_URL || 'https://netlify.app').replace(/\/$/, '');
 
   const isSiteAdmin = !!providedPass && providedPass === siteAdminSecret;
 
@@ -30,7 +30,6 @@ export default async (req) => {
       .maybeSingle();
 
     if (req.method === 'GET') {
-      // Directory: ONLY public plots (unless Site Admin is viewing)
       if (!memorialId) {
         let dirQuery = supabase
           .from('garden_plots')
@@ -38,10 +37,9 @@ export default async (req) => {
           .order('created_at', { ascending: false })
           .limit(50);
 
-                if (!isSiteAdmin) {
+        if (!isSiteAdmin) {
           dirQuery = dirQuery.eq('visibility', 'public').neq('status', 'paused');
         }
-
 
         const { data: list, error } = await dirQuery;
         if (error) throw error;
@@ -62,7 +60,6 @@ export default async (req) => {
       if (!plot) {
         const upstream = await fetch(`${mainSiteUrl}/api/memorials/${encodeURIComponent(memorialId)}`);
 
-        // Strictly respect privacy on Sweet Solace: if 401/403/404, do NOT expose publicly
         if (!upstream.ok) {
           if (upstream.status === 401 || upstream.status === 403) {
             return Response.json(
@@ -102,7 +99,8 @@ export default async (req) => {
             dates,
             epitaph: '“' + shortEpitaph + '”',
             portrait_url: portraitPic,
-            candle_count: initialCandles
+            candle_count: initialCandles,
+            status: 'active'
           })
           .select('*')
           .single();
@@ -136,7 +134,6 @@ export default async (req) => {
         isHost ||
         (!!plot.invite_code && inviteCode.toUpperCase() === plot.invite_code.toUpperCase());
 
-      // Enforce 3-tier access control: Site Admin, User Admin (Host), or Invited Guest only
       if (!hasGuestAccess) {
         return Response.json(
           {
@@ -149,11 +146,9 @@ export default async (req) => {
         );
       }
 
-if (plot.status === 'paused' && !isSiteAdmin) {
+      if (plot.status === 'paused' && !isSiteAdmin) {
         return Response.json(
-          {
-            error: 'This Memorial Plot is currently paused by the Site Administrator.'
-          },
+          { error: 'This Memorial Plot is currently paused by the Site Administrator.' },
           { status: 403 }
         );
       }
@@ -185,7 +180,6 @@ if (plot.status === 'paused' && !isSiteAdmin) {
         isSubAdmin: isHost,
         isSiteAdmin,
         globalBgUrl: settings?.bg_image_url || '',
-        // Passcode & Invite Code ONLY exposed to authenticated Owner (?claim=1) or unlocked Host/Site Admin
         claimPasscode: (isHost || url.searchParams.get('claim') === '1') ? sub_admin_pass : undefined,
         inviteCode: isHost ? invite_code : undefined
       });
@@ -194,17 +188,17 @@ if (plot.status === 'paused' && !isSiteAdmin) {
     if (req.method === 'POST') {
       const body = await req.json();
 
-      // Site Admin Global Background Image Update
       if (body.action === 'update_global_bg') {
         if (!isSiteAdmin) return Response.json({ error: 'Site Admin access required.' }, { status: 401 });
         const { error } = await supabase
           .from('garden_settings')
-          .upsert({ id: 1, bg_image_url: body.bg_image_url || '' });
+          .upsert({ id: 1, bg_image_url: body.globalBgUrl || body.bg_image_url || '' });
         if (error) throw error;
         return Response.json({ ok: true });
       }
 
-if (body.action === 'admin_overview') {
+      // --- SITE ADMIN MASTER PORTAL ACTIONS ---
+      if (body.action === 'admin_overview') {
         if (!isSiteAdmin) return Response.json({ error: 'Site Admin access required.' }, { status: 401 });
         const { data: plots, error: pErr } = await supabase
           .from('garden_plots')
@@ -262,6 +256,7 @@ if (body.action === 'admin_overview') {
             .from('garden-audio')
             .upload(cleanName, buffer, { contentType: 'audio/mpeg', upsert: true });
           if (upErr) throw upErr;
+          if (upErr) throw upErr;
 
           const { data: pub } = supabase.storage.from('garden-audio').getPublicUrl(cleanName);
           mp3Url = pub.publicUrl;
@@ -288,6 +283,7 @@ if (body.action === 'admin_overview') {
         if (error) throw error;
         return Response.json({ ok: true });
       }
+      // --- END SITE ADMIN MASTER PORTAL ACTIONS ---
 
       if (!memorialId) return Response.json({ error: 'Memorial ID required' }, { status: 400 });
 
@@ -303,7 +299,6 @@ if (body.action === 'admin_overview') {
 
       if (body.action === 'add_tribute') {
         const author = (body.visitor_name || body.author || 'A Loving Friend').slice(0, 80);
-
         const message = (body.message || '').trim().slice(0, 500);
         if (!message) return Response.json({ error: 'Message required' }, { status: 400 });
 
@@ -344,10 +339,10 @@ if (body.action === 'admin_overview') {
           .update({ visibility: vis, invite_code: code })
           .eq('memorial_id', memorialId);
         if (error) throw error;
-        return Response.json({ ok: true, visibility: vis, invite_code: code });
+        return Response.json({ ok: true, visibility: vis, inviteCode: code, invite_code: code });
       }
 
-        if (body.action === 'update_plot' || body.action === 'update_headstone' || body.action === 'update_portrait') {
+      if (body.action === 'update_plot' || body.action === 'update_headstone' || body.action === 'update_portrait') {
         const updates = {};
         if (body.title !== undefined) updates.title = body.title;
         if (body.full_name !== undefined) updates.full_name = body.full_name;
@@ -364,26 +359,6 @@ if (body.action === 'admin_overview') {
         if (error) throw error;
         return Response.json({ ok: true });
       }
-
-
-       if (body.action === 'update_plot' || body.action === 'update_headstone' || body.action === 'update_portrait') {
-        const updates = {};
-        if (body.title !== undefined) updates.title = body.title;
-        if (body.full_name !== undefined) updates.full_name = body.full_name;
-        if (body.dates !== undefined) updates.dates = body.dates;
-        if (body.epitaph !== undefined) updates.epitaph = body.epitaph;
-        if (body.portrait_url !== undefined) updates.portrait_url = body.portrait_url;
-        if (body.portrait_style !== undefined) updates.portrait_style = body.portrait_style;
-
-        const { error } = await supabase
-          .from('garden_plots')
-          .update(updates)
-          .eq('memorial_id', memorialId);
-
-        if (error) throw error;
-        return Response.json({ ok: true });
-      }
-
 
       if (body.action === 'update_music') {
         const trackId = (body.music_track_id || '').trim();
@@ -403,35 +378,33 @@ if (body.action === 'admin_overview') {
 
         const { error } = await supabase
           .from('garden_plots')
-          .update({ music_track_id: trackId })
+          .update({ music_track_id: trackId || null })
           .eq('memorial_id', memorialId);
 
         if (error) throw error;
         return Response.json({ ok: true });
       }
 
-      if (body.action === 'moderate_tribute') {
-        if (body.action === 'approve_tribute' || body.action === 'delete_tribute' || body.action === 'moderate_tribute') {
-  const targetId = body.tributeId || body.id;
-  const isApprove = body.action === 'approve_tribute' || body.decision === 'approve';
-  if (isApprove) {
-    const { error } = await supabase
-      .from('garden_tributes')
-      .update({ status: 'approved' })
-      .eq('id', targetId)
-      .eq('memorial_id', memorialId);
-    if (error) throw error;
-  } else {
-    const { error } = await supabase
-      .from('garden_tributes')
-      .delete()
-      .eq('id', targetId)
-      .eq('memorial_id', memorialId);
-    if (error) throw error;
-  }
-  return Response.json({ ok: true });
-}
-
+      if (body.action === 'approve_tribute' || body.action === 'delete_tribute' || body.action === 'moderate_tribute') {
+        const targetId = body.tributeId || body.id;
+        const isApprove = body.action === 'approve_tribute' || body.decision === 'approve';
+        if (isApprove) {
+          const { error } = await supabase
+            .from('garden_tributes')
+            .update({ status: 'approved' })
+            .eq('id', targetId)
+            .eq('memorial_id', memorialId);
+          if (error) throw error;
+        } else {
+          const { error } = await supabase
+            .from('garden_tributes')
+            .delete()
+            .eq('id', targetId)
+            .eq('memorial_id', memorialId);
+          if (error) throw error;
+        }
+        return Response.json({ ok: true });
+      }
     }
 
     return Response.json({ error: 'Method not allowed' }, { status: 405 });
@@ -439,3 +412,5 @@ if (body.action === 'admin_overview') {
     return Response.json({ error: err.message }, { status: 500 });
   }
 };
+
+
