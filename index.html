@@ -395,11 +395,27 @@
     function esc(s) { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; }
 
     /* 3D PARALLAX, PAN & ZOOM */
+        /* 3D PARALLAX, PAN & ZOOM */
     const viewport = document.getElementById('viewport'), rig = document.getElementById('cameraRig');
     let cam = { scale: 1, x: 0, y: 0, rotX: 0, rotY: 0 }, dragging = false, sx = 0, sy = 0, pinchD = 0, initS = 1;
+        function clampCam() {
+      const vw = viewport.clientWidth || window.innerWidth;
+      const vh = viewport.clientHeight || window.innerHeight;
+      const rw = rig.offsetWidth * cam.scale;
+      const rh = rig.offsetHeight * cam.scale;
+
+      const maxX = Math.max(0, (rw - vw) / 2);
+      const maxY = Math.max(0, (rh - vh) / 2);
+
+      cam.x = Math.min(maxX, Math.max(-maxX, cam.x));
+      cam.y = Math.min(maxY, Math.max(-maxY, cam.y));
+    }
+
     function applyCam() {
+      clampCam();
       rig.style.transform = `translate3d(${cam.x}px,${cam.y}px,0) scale(${cam.scale}) rotateX(${cam.rotX}deg) rotateY(${cam.rotY}deg)`;
     }
+
     viewport.addEventListener('mousemove', e => {
       if (dragging) { cam.x = e.clientX - sx; cam.y = e.clientY - sy; applyCam(); return; }
       cam.rotY = ((e.clientX / window.innerWidth) - 0.5) * 6;
