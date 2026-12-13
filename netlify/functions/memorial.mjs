@@ -302,7 +302,8 @@ if (body.action === 'admin_overview') {
       const isHost = isSiteAdmin || (!!providedPass && providedPass === plot.sub_admin_pass);
 
       if (body.action === 'add_tribute') {
-        const author = (body.author || 'A Loving Friend').slice(0, 80);
+        const author = (body.visitor_name || body.author || 'A Loving Friend').slice(0, 80);
+
         const message = (body.message || '').trim().slice(0, 500);
         if (!message) return Response.json({ error: 'Message required' }, { status: 400 });
 
@@ -346,33 +347,43 @@ if (body.action === 'admin_overview') {
         return Response.json({ ok: true, visibility: vis, invite_code: code });
       }
 
-      if (body.action === 'update_headstone') {
+        if (body.action === 'update_plot' || body.action === 'update_headstone' || body.action === 'update_portrait') {
+        const updates = {};
+        if (body.title !== undefined) updates.title = body.title;
+        if (body.full_name !== undefined) updates.full_name = body.full_name;
+        if (body.dates !== undefined) updates.dates = body.dates;
+        if (body.epitaph !== undefined) updates.epitaph = body.epitaph;
+        if (body.portrait_url !== undefined) updates.portrait_url = body.portrait_url;
+        if (body.portrait_style !== undefined) updates.portrait_style = body.portrait_style;
+
         const { error } = await supabase
           .from('garden_plots')
-          .update({
-            title: body.title,
-            full_name: body.full_name,
-            dates: body.dates,
-            epitaph: body.epitaph
-          })
+          .update(updates)
           .eq('memorial_id', memorialId);
 
         if (error) throw error;
         return Response.json({ ok: true });
       }
 
-      if (body.action === 'update_portrait') {
+
+       if (body.action === 'update_plot' || body.action === 'update_headstone' || body.action === 'update_portrait') {
+        const updates = {};
+        if (body.title !== undefined) updates.title = body.title;
+        if (body.full_name !== undefined) updates.full_name = body.full_name;
+        if (body.dates !== undefined) updates.dates = body.dates;
+        if (body.epitaph !== undefined) updates.epitaph = body.epitaph;
+        if (body.portrait_url !== undefined) updates.portrait_url = body.portrait_url;
+        if (body.portrait_style !== undefined) updates.portrait_style = body.portrait_style;
+
         const { error } = await supabase
           .from('garden_plots')
-          .update({
-            portrait_url: body.portrait_url ?? plot.portrait_url,
-            portrait_style: body.portrait_style ?? plot.portrait_style
-          })
+          .update(updates)
           .eq('memorial_id', memorialId);
 
         if (error) throw error;
         return Response.json({ ok: true });
       }
+
 
       if (body.action === 'update_music') {
         const trackId = (body.music_track_id || '').trim();
@@ -400,23 +411,27 @@ if (body.action === 'admin_overview') {
       }
 
       if (body.action === 'moderate_tribute') {
-        if (body.decision === 'approve') {
-          const { error } = await supabase
-            .from('garden_tributes')
-            .update({ status: 'approved' })
-            .eq('id', body.id)
-            .eq('memorial_id', memorialId);
-          if (error) throw error;
-        } else {
-          const { error } = await supabase
-            .from('garden_tributes')
-            .delete()
-            .eq('id', body.id)
-            .eq('memorial_id', memorialId);
-          if (error) throw error;
-        }
-        return Response.json({ ok: true });
-      }
+        if (body.action === 'approve_tribute' || body.action === 'delete_tribute' || body.action === 'moderate_tribute') {
+  const targetId = body.tributeId || body.id;
+  const isApprove = body.action === 'approve_tribute' || body.decision === 'approve';
+  if (isApprove) {
+    const { error } = await supabase
+      .from('garden_tributes')
+      .update({ status: 'approved' })
+      .eq('id', targetId)
+      .eq('memorial_id', memorialId);
+    if (error) throw error;
+  } else {
+    const { error } = await supabase
+      .from('garden_tributes')
+      .delete()
+      .eq('id', targetId)
+      .eq('memorial_id', memorialId);
+    if (error) throw error;
+  }
+  return Response.json({ ok: true });
+}
+
     }
 
     return Response.json({ error: 'Method not allowed' }, { status: 405 });
