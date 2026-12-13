@@ -128,7 +128,37 @@
     .form-group input, .form-group textarea { width:100%; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.22); border-radius:8px; padding:8px 10px; color:#fff; font-family:inherit; }
     .mod-item { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14); border-radius:8px; padding:10px; margin-bottom:8px; font-size:.83rem; display:flex; justify-content:space-between; align-items:center; gap:10px; }
     .toast { position:fixed; bottom:62px; left:50%; transform:translateX(-50%); background:rgba(20,28,22,.96); border:1px solid var(--gold); color:var(--goldL); padding:8px 16px; border-radius:999px; font-size:.8rem; z-index:250; display:none; }
-  </style>
+  
+/* Clean View Toggle & Collapsible Admin Dropdown */
+.hud-top, .hud-bottom { transition: opacity .3s ease, transform .3s ease; }
+body.clean-view .hud-top { opacity: 0; pointer-events: none; transform: translate(-50%, -24px); }
+body.clean-view .hud-bottom { opacity: 0; pointer-events: none; transform: translate(-50%, 24px); }
+
+.clean-toggle-btn {
+  position: fixed; bottom: 14px; right: 14px; z-index: 260;
+  background: rgba(14, 18, 15, 0.72); backdrop-filter: blur(10px);
+  border: 1px solid rgba(212, 175, 55, 0.45); color: #f6efe2;
+  border-radius: 999px; padding: 7px 12px; font-size: .74rem;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+  transition: opacity .25s, background .2s;
+}
+body.clean-view .clean-toggle-btn { opacity: 0.45; }
+body.clean-view .clean-toggle-btn:hover { opacity: 1; }
+
+.admin-menu-wrap { position: relative; display: none; }
+.admin-dropdown {
+  position: absolute; top: calc(100% + 8px); right: 0; min-width: 215px;
+  background: var(--panel); backdrop-filter: blur(14px);
+  border: 1px solid var(--gold); border-radius: 14px; padding: 8px;
+  display: none; flex-direction: column; gap: 6px; z-index: 250;
+  box-shadow: 0 16px 36px rgba(0,0,0,.78);
+}
+.admin-dropdown.open { display: flex; }
+.admin-dropdown .btn { width: 100%; justify-content: flex-start; border-radius: 10px; padding: 8px 12px; }
+.btn-exit { background: rgba(217,83,79,.22); border-color: rgba(217,83,79,.65); color: #ffb8b5; }
+.btn-exit:hover { background: rgba(217,83,79,.4); border-color: #ff7b76; color: #fff; }
+
+</style>
 </head>
 <body>
   <header class="hud-top">
@@ -138,25 +168,38 @@
     <button class="btn" id="candleBtn" onclick="lightCandle()">🕯️ Light Candle (<span id="candleTopCount">1</span>)</button>
     <button class="btn" id="musicBtn" onclick="toggleMusic()">🎵 Music: Off</button>
 
-    <!-- Host (User Admin) & Site Admin Controls -->
-    <button class="btn admin-only" onclick="toggleCalDrawer()">🎛️ Portrait Fit</button>
-    <button class="btn admin-only" onclick="openMusicModal()">🎼 Plot Music</button>
-    <button class="btn admin-only" id="privacyBtn" onclick="openPrivacyModal()">🌐 Privacy & Invite</button>
-    <button class="btn admin-only" id="copyPassBtn" onclick="copyHostPasscode()">🔑 Copy Passcode</button>
-    <button class="btn admin-only" id="modQueueBtn" onclick="openModModal()">
-      🛡️ Pending <span class="badge" id="pendingBadge">0</span>
-    </button>
+    <!-- Collapsible Host / Site Admin Menu -->
+    <div class="admin-menu-wrap" id="adminMenuWrap">
+      <button class="btn btn-gold" id="adminMenuToggle" onclick="toggleAdminMenu(event)">
+        ⚙️ Host Menu <span class="badge" id="pendingBadge">0</span>
+      </button>
+      <div class="admin-dropdown" id="adminDropdown">
+        <button class="btn" onclick="closeAdminMenu(); toggleCalDrawer()">🎛️ Portrait Fit</button>
+        <button class="btn" onclick="closeAdminMenu(); openMusicModal()">🎼 Plot Music</button>
+        <button class="btn" onclick="closeAdminMenu(); openPrivacyModal()">🌐 Privacy & Invite</button>
+        <button class="btn" onclick="closeAdminMenu(); copyHostPasscode()">🔑 Copy Passcode</button>
+        <button class="btn" onclick="closeAdminMenu(); openModModal()">
+          🛡️ Pending Tributes <span class="badge" id="pendingBadgeInner">0</span>
+        </button>
 
-    <!-- Site Admin Only: Global Background Image Uploader -->
-    
-<button class="btn site-admin-only" style="display:none;" onclick="openSiteAdminPortal()">👑 Site Portal</button>
-    <label class="btn site-admin-only" style="display:none;" title="Site Admin: Change Garden Scene Image">
-      🖼️ Site BG
-      <input type="file" id="globalBgUpload" accept="image/*" hidden />
-    </label>
+        <!-- Site Admin Only Controls -->
+        <button class="btn site-admin-only" style="display:none;" onclick="closeAdminMenu(); openSiteAdminPortal()">👑 Site Portal</button>
+        <label class="btn site-admin-only" style="display:none;" title="Change Global Garden Background">
+          🖼️ Site BG
+          <input type="file" id="globalBgUpload" accept="image/*" hidden />
+        </label>
 
-    <button class="btn" id="adminBtn" onclick="handleAdminClick()">🔒 Host Lock</button>
+        <hr style="border:0;border-top:1px solid rgba(255,255,255,.14);margin:2px 0;" />
+        <button class="btn btn-exit" onclick="exitAdminMode()">🚪 Exit & Lock Admin</button>
+      </div>
+    </div>
+
+    <button class="btn" id="adminLockBtn" onclick="openAdminLogin()">🔒 Host Lock</button>
   </header>
+
+  <button class="clean-toggle-btn" id="cleanToggleBtn" onclick="toggleCleanView()" title="Hide or show screen controls">
+    👁️ Clean View
+  </button>
 
   <main class="viewport" id="viewport">
     <div class="camera-rig" id="cameraRig">
@@ -712,6 +755,9 @@
       const approved = allTributes.filter(t => t.status === 'approved');
       const pending = allTributes.filter(t => t.status === 'pending');
       document.getElementById('pendingBadge').textContent = pending.length;
+   
+const bInner = document.getElementById('pendingBadgeInner');
+   if (bInner) bInner.textContent = pending.length;
 
       approved.forEach(t => {
         const div = document.createElement('div');
@@ -833,32 +879,76 @@
       } catch (err) { console.error(err); }
     }
 
+        function toggleCleanView() {
+      const isClean = document.body.classList.toggle('clean-view');
+      document.getElementById('cleanToggleBtn').textContent = isClean ? '👁️ Show UI' : '👁️ Clean View';
+      closeAdminMenu();
+    }
+
+    function toggleAdminMenu(e) {
+      e?.stopPropagation();
+      document.getElementById('adminDropdown')?.classList.toggle('open');
+    }
+
+    function closeAdminMenu() {
+      document.getElementById('adminDropdown')?.classList.remove('open');
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#adminMenuWrap')) closeAdminMenu();
+    });
+
+    function openAdminLogin() {
+      document.getElementById('adminLoginModal').classList.add('open');
+      setTimeout(() => document.getElementById('adminPassInput')?.focus(), 50);
+    }
+
     function updateAdminUI() {
       const unlocked = isSubAdmin || isSiteAdmin;
-      document.querySelectorAll('.admin-only').forEach(el => { el.style.display = unlocked ? 'inline-flex' : 'none'; });
-      document.querySelectorAll('.site-admin-only').forEach(el => { el.style.display = isSiteAdmin ? 'inline-flex' : 'none'; });
+      const menuWrap = document.getElementById('adminMenuWrap');
+      const lockBtn = document.getElementById('adminLockBtn');
+      const menuToggle = document.getElementById('adminMenuToggle');
+
+      if (menuWrap) menuWrap.style.display = unlocked ? 'inline-block' : 'none';
+      if (lockBtn) lockBtn.style.display = unlocked ? 'none' : 'inline-flex';
+
+      if (menuToggle) {
+        const badgeCount = document.getElementById('pendingBadge')?.textContent || '0';
+        menuToggle.innerHTML = (isSiteAdmin ? '👑 Site Admin' : '⚙️ Host Menu') +
+          ' <span class="badge" id="pendingBadge">' + badgeCount + '</span>';
+      }
+
+      document.querySelectorAll('.site-admin-only').forEach(el => {
+        el.style.display = isSiteAdmin ? 'inline-flex' : 'none';
+      });
+
       headstoneBox.classList.toggle('unlocked', unlocked);
       portraitBox.classList.toggle('unlocked', unlocked);
       engravedBox.contentEditable = unlocked ? 'true' : 'false';
-      document.getElementById('adminBtn').textContent = isSiteAdmin ? '👑 Site Admin' : (isSubAdmin ? '🔓 Host Active' : '🔒 Host Lock');
     }
 
-    function handleAdminClick() {
-      if (isSubAdmin || isSiteAdmin) {
-        if (confirm('Lock Host / Admin controls for this session?')) {
-          subAdminPass = '';
-          isSubAdmin = false;
-          isSiteAdmin = false;
-          sessionStorage.removeItem('garden_pass_' + memorialId);
-          sessionStorage.removeItem('garden_site_admin');
-          updateAdminUI();
-          renderTributes();
-          toast('Host controls locked.');
-        }
-      } else {
-        document.getElementById('adminLoginModal').classList.add('open');
+    function exitAdminMode() {
+      closeAdminMenu();
+      document.getElementById('calDrawer')?.classList.remove('open');
+      document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
+
+      subAdminPass = '';
+      isSubAdmin = false;
+      isSiteAdmin = false;
+      sessionStorage.removeItem('garden_pass_' + memorialId);
+      sessionStorage.removeItem('garden_site_admin');
+
+      const cleanUrl = new URL(location.href);
+      if (cleanUrl.searchParams.has('claim')) {
+        cleanUrl.searchParams.delete('claim');
+        history.replaceState({}, '', cleanUrl.toString());
       }
+
+      updateAdminUI();
+      renderTributes();
+      toast('🔒 Exited Admin Mode. Passcode required to re-enter.');
     }
+
 
     async function verifyAdmin() {
       const val = document.getElementById('adminPassInput').value.trim();
