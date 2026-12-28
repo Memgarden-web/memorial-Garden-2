@@ -1,6 +1,26 @@
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'node:crypto';
 
+// Host Garden passcode — derived exactly like the Sweet Solace API does
+// (netlify/lib/handler.mjs) so the code shown in the memorial's Dashboard
+// is the code that unlocks Host controls here. Set the SAME
+// GARDEN_PASSCODE_SECRET in both Netlify sites to make it private; with no
+// env var both fall back to the built-in default and still match.
+const GARDEN_PASSCODE_FALLBACK = 'sweet-solace-garden-host-2026';
+const gardenMac = (memorialId, secret) => crypto.createHmac('sha256', secret)
+  .update('garden-host:' + String(memorialId))
+  .digest('hex')
+  .toUpperCase();
+// Full-length token used server-to-server with the Sweet Solace API. It only
+// exists when the shared secret is configured, so a private memorial can never
+// be read with a token derived from the public fallback.
+const gardenTokenFor = (memorialId) => {
+  const secret = (process.env.GARDEN_PASSCODE_SECRET || '').trim();
+  return secret ? gardenMac(memorialId, secret) : '';
+};
+const gardenPasscodeFor = (memorialId) =>
+  'MEM-' + (gardenTokenFor(memorialId) || gardenMac(memorialId, GARDEN_PASSCODE_FALLBACK)).slice(0, 4);
+
 export default async (req) => {
   const supabaseUrl = process.env.SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -13,7 +33,7 @@ export default async (req) => {
   const supabase = createClient(supabaseUrl, supabaseKey);
   const url = new URL(req.url);
   const memorialId = (url.searchParams.get('memorial') || '').trim();
-  const providedPass = (req.headers.get('x-subadmin-pass') || '').trim();
+  const providedPass = (req.headers.get('x-subadmin-pass') || url.searchParams.get('pass') || '').trim();
   const inviteCode = (req.headers.get('x-invite-code') || url.searchParams.get('invite') || '').trim();
   const mainSiteUrl = (process.env.MAIN_SITE_URL || 'https://sweetsolace-memorial-garden-1.netlify.app').replace(/\/$/, '');
 
@@ -58,7 +78,7 @@ export default async (req) => {
       let upstreamMemorial = null;
       let upstreamStats = null;
       try {
-        const upstream = await fetch(`${mainSiteUrl}/api/memorials/${encodeURIComponent(memorialId)}`);
+        const upstream = await fetch(`${mainSiteUrl}/api/memorials/${encodeURIComponent(memorialId)}?gardenToken=${gardenTokenFor(memorialId)}`);
         if (upstream.ok) {
           const data = await upstream.json();
           upstreamMemorial = data.m || null;
@@ -84,7 +104,7 @@ export default async (req) => {
         }
 
         const isPrivateOnWall = !!(upstreamMemorial.private || upstreamMemorial.isPrivate || upstreamMemorial.locked || upstreamMemorial.visibility === 'private');
-        const autoPass = `MEM-${Math.floor(1000 + Math.random() * 9000)}`;
+        const autoPass = gardenPasscodeFor(memorialId);
         const generatedInvite = crypto.randomBytes(3).toString('hex').toUpperCase();
         const dates = `${upstreamMemorial.b || ''} — ${upstreamMemorial.d || ''}`.replace(/^ — | — $/g, '');
         const shortEpitaph = (upstreamMemorial.story || 'Forever radiant in the hearts of all who knew their joy.').slice(0, 140);
@@ -123,7 +143,14 @@ export default async (req) => {
         if (upgraded) plot = upgraded;
       }
 
-      const isHost = isSiteAdmin || (!!providedPass && providedPass === plot.sub_admin_pass);
+      const derivedPass = gardenPasscodeFor(memorialId);
+      const isHost = isSiteAdmin || (!!providedPass && (providedPass === plot.sub_admin_pass || providedPass === derivedPass));
+      // Converge legacy plots (created with a random passcode) onto the
+      // Sweet Solace-issued passcode once the owner presents it.
+      if (isHost && !isSiteAdmin && plot && providedPass === derivedPass && plot.sub_admin_pass !== derivedPass) {
+        await supabase.from('garden_plots').update({ sub_admin_pass: derivedPass }).eq('memorial_id', memorialId);
+        plot.sub_admin_pass = derivedPass;
+      }
 
       if (plot.plan_tier !== 'family' && !isSiteAdmin) {
         return Response.json(
@@ -178,10 +205,11 @@ export default async (req) => {
         plot: safePlot,
         tributes: tributes || [],
         catalog: catalog || [],
+        apiVersion: 2,
         isSubAdmin: isHost,
         isSiteAdmin,
         defaultVistaUrl: hallSettings?.bg_image_url || '',
-        claimPasscode: (isHost || url.searchParams.get('claim') === '1') ? sub_admin_pass : undefined,
+        claimPasscode: isHost ? derivedPass : undefined,
         inviteCode: isHost ? invite_code : undefined
       });
     }
@@ -206,7 +234,14 @@ export default async (req) => {
 
       if (!plot) return Response.json({ error: 'Viewing Hall not found.' }, { status: 404 });
 
-      const isHost = isSiteAdmin || (!!providedPass && providedPass === plot.sub_admin_pass);
+      const derivedPass = gardenPasscodeFor(memorialId);
+      const isHost = isSiteAdmin || (!!providedPass && (providedPass === plot.sub_admin_pass || providedPass === derivedPass));
+      // Converge legacy plots (created with a random passcode) onto the
+      // Sweet Solace-issued passcode once the owner presents it.
+      if (isHost && !isSiteAdmin && plot && providedPass === derivedPass && plot.sub_admin_pass !== derivedPass) {
+        await supabase.from('garden_plots').update({ sub_admin_pass: derivedPass }).eq('memorial_id', memorialId);
+        plot.sub_admin_pass = derivedPass;
+      }
 
       if (body.action === 'add_tribute') {
         const author = (body.visitor_name || 'A Loving Guest').slice(0, 80);
