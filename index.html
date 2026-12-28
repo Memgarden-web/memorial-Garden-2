@@ -945,48 +945,132 @@
     });
 
     async function openSiteAdminPortal() {
-      document.getElementById('siteAdminModal').classList.add('open');
-      const mList = document.getElementById('saMusicList'); const pList = document.getElementById('saPlotList');
-      mList.textContent = 'Loading music catalog...'; pList.textContent = 'Loading plots...';
-      try {
-        const res = await api('POST', { action: 'admin_overview' });
-        mList.innerHTML = '';
-        if (!res.tracks || !res.tracks.length) mList.textContent = 'No tracks in catalog yet.';
-        else {
-          res.tracks.forEach(tr => {
-            const row = document.createElement('div'); row.className = 'mod-item';
-            const info = document.createElement('div');
-            const titleEl = document.createElement('strong'); titleEl.textContent = tr.title;
-            const meta = document.createTextNode(' (' + tr.category + ') ' + (tr.is_premium ? '💎 Shop' : '✅ Free'));
-            info.append(titleEl, meta);
-            const del = document.createElement('button'); del.className = 'btn'; del.textContent = 'Delete';
-            del.onclick = async () => { if (!confirm('Remove "' + tr.title + '" from catalog?')) return; await api('POST', { action: 'admin_delete_music', trackId: tr.id }); toast('Track removed.'); openSiteAdminPortal(); };
-            row.append(info, del); mList.appendChild(row);
-          });
-        }
-        pList.innerHTML = '';
-        if (!res.plots || !res.plots.length) pList.textContent = 'No plots created yet.';
-        else {
-          res.plots.forEach(p => {
-            const row = document.createElement('div'); row.className = 'mod-item'; row.style.flexWrap = 'wrap';
-            const st = p.status || 'active';
-            const info = document.createElement('div'); info.style.flex = '1';
-            const nameEl = document.createElement('strong'); nameEl.textContent = p.full_name + ' [' + st.toUpperCase() + ']';
-            const subEl = document.createElement('div'); subEl.style.cssText = 'font-size:.75rem;opacity:.85;margin-top:2px;';
-            subEl.textContent = 'ID: ' + p.memorial_id + ' · Passcode: ' + (p.sub_admin_pass || 'N/A') + ' · 🕯️ ' + (p.candle_count || 1);
-            info.append(nameEl, subEl);
-            const acts = document.createElement('div'); acts.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap;';
-            const visitLink = document.createElement('a'); visitLink.className = 'btn'; visitLink.href = '?memorial=' + encodeURIComponent(p.memorial_id); visitLink.textContent = 'Open';
-            const copyBtn = document.createElement('button'); copyBtn.className = 'btn'; copyBtn.textContent = '🔑 Copy'; copyBtn.onclick = () => { navigator.clipboard.writeText(p.sub_admin_pass || ''); toast('Copied passcode: ' + p.sub_admin_pass); };
-            const pauseBtn = document.createElement('button'); pauseBtn.className = 'btn'; pauseBtn.textContent = st === 'paused' ? '▶ Resume' : '⏸ Pause';
-            pauseBtn.onclick = async () => { const next = st === 'paused' ? 'active' : 'paused'; await api('POST', { action: 'admin_plot_status', targetMemorialId: p.memorial_id, status: next }); toast('Plot ' + next + '.'); openSiteAdminPortal(); };
-            const delBtn = document.createElement('button'); delBtn.className = 'btn'; delBtn.textContent = '🗑 Delete';
-            delBtn.onclick = async () => { if (!confirm('Permanently delete plot "' + p.full_name + '" and all its tributes?')) return; await api('POST', { action: 'admin_plot_status', targetMemorialId: p.memorial_id, status: 'delete' }); toast('Plot deleted.'); openSiteAdminPortal(); };
-            acts.append(visitLink, copyBtn, pauseBtn, delBtn); row.append(info, acts); pList.appendChild(row);
-          });
-        }
-      } catch (err) { pList.textContent = 'Error loading portal: ' + err.message; }
+  document.getElementById('siteAdminModal').classList.add('open');
+  const mList = document.getElementById('saMusicList');
+  const pList = document.getElementById('saPlotList');
+  mList.textContent = 'Loading music catalog...';
+  pList.textContent = 'Loading plots...';
+  try {
+    const res = await api('POST', { action: 'admin_overview' });
+    mList.innerHTML = '';
+    if (!res.tracks || !res.tracks.length) mList.textContent = 'No tracks in catalog yet.';
+    else {
+      res.tracks.forEach(tr => {
+        const row = document.createElement('div'); row.className = 'mod-item';
+        const info = document.createElement('div');
+        const titleEl = document.createElement('strong'); titleEl.textContent = tr.title;
+        const meta = document.createTextNode(' (' + tr.category + ') ' + (tr.is_premium ? '💎 Shop' : '✅ Free'));
+        info.append(titleEl, meta);
+        const del = document.createElement('button'); del.className = 'btn'; del.textContent = 'Delete';
+        del.onclick = async () => {
+          if (!confirm('Remove "' + tr.title + '" from catalog?')) return;
+          await api('POST', { action: 'admin_delete_music', trackId: tr.id });
+          toast('Track removed.');
+          openSiteAdminPortal();
+        };
+        row.append(info, del); mList.appendChild(row);
+      });
     }
+
+    pList.innerHTML = '';
+    const rows = Array.isArray(res.users) && res.users.length ? res.users : (res.plots || []);
+    if (!rows.length) { pList.textContent = 'No plots created yet.'; return; }
+
+    const table = document.createElement('table');
+    table.style.cssText = 'width:100%;border-collapse:collapse;font-size:.75rem;';
+    table.innerHTML = `
+      <thead>
+        <tr style="text-align:left;border-bottom:1px solid rgba(212,175,55,.35);color:var(--goldL);">
+          <th style="padding:6px;">Email</th>
+          <th style="padding:6px;">Plan</th>
+          <th style="padding:6px;">Signed up</th>
+          <th style="padding:6px;">Memorials</th>
+          <th style="padding:6px;">Passcode</th>
+          <th style="padding:6px;">Actions</th>
+        </tr>
+      </thead>
+      <tbody></tbody>`;
+    const tbody = table.querySelector('tbody');
+
+    rows.forEach(p => {
+      const email = p.owner_email || p.email || '—';
+      const plan = p.plan || p.ownerPlan || '—';
+      const rawDate = p.created_at || p.signed_up || p.signedUp || '';
+      const signedUp = rawDate ? new Date(rawDate).toLocaleDateString() : '—';
+      const memorials = Array.isArray(p.memorials)
+        ? p.memorials.map(x => x.full_name || x.memorial_id).join(', ')
+        : (p.full_name || p.memorial_id || '—');
+      const passcode = p.sub_admin_pass || p.garden_passcode || p.passcode || 'N/A';
+      const memId = p.memorial_id || (Array.isArray(p.memorials) && p.memorials[0]?.memorial_id) || '';
+      const st = p.status || 'active';
+
+      const tr = document.createElement('tr');
+      tr.style.borderBottom = '1px solid rgba(255,255,255,.1)';
+
+      [email, plan, signedUp, memorials, passcode].forEach((val, idx) => {
+        const td = document.createElement('td');
+        td.style.padding = '7px 6px';
+        if (idx === 4) {
+          const code = document.createElement('code');
+          code.textContent = passcode;
+          td.appendChild(code);
+        } else {
+          td.textContent = val;
+        }
+        tr.appendChild(td);
+      });
+
+      const actTd = document.createElement('td');
+      actTd.style.cssText = 'padding:7px 6px;white-space:nowrap;';
+      if (memId) {
+        const visitLink = document.createElement('a');
+        visitLink.className = 'btn';
+        visitLink.href = '?memorial=' + encodeURIComponent(memId);
+        visitLink.textContent = 'Open';
+        actTd.appendChild(visitLink);
+      }
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'btn';
+      copyBtn.style.marginLeft = '4px';
+      copyBtn.textContent = '🔑 Copy';
+      copyBtn.onclick = () => {
+        navigator.clipboard.writeText(passcode === 'N/A' ? '' : passcode);
+        toast('Copied passcode: ' + passcode);
+      };
+      actTd.appendChild(copyBtn);
+
+      if (memId && p.memorial_id) {
+        const pauseBtn = document.createElement('button');
+        pauseBtn.className = 'btn';
+        pauseBtn.style.marginLeft = '4px';
+        pauseBtn.textContent = st === 'paused' ? '▶ Resume' : '⏸ Pause';
+        pauseBtn.onclick = async () => {
+          const next = st === 'paused' ? 'active' : 'paused';
+          await api('POST', { action: 'admin_plot_status', targetMemorialId: p.memorial_id, status: next });
+          toast('Plot ' + next + '.');
+          openSiteAdminPortal();
+        };
+        const delBtn = document.createElement('button');
+        delBtn.className = 'btn';
+        delBtn.style.marginLeft = '4px';
+        delBtn.textContent = '🗑 Delete';
+        delBtn.onclick = async () => {
+          if (!confirm('Permanently delete plot "' + (p.full_name || p.memorial_id) + '" and all its tributes?')) return;
+          await api('POST', { action: 'admin_plot_status', targetMemorialId: p.memorial_id, status: 'delete' });
+          toast('Plot deleted.');
+          openSiteAdminPortal();
+        };
+        actTd.append(pauseBtn, delBtn);
+      }
+      tr.appendChild(actTd);
+      tbody.appendChild(tr);
+    });
+
+    pList.appendChild(table);
+  } catch (err) {
+    pList.textContent = 'Error loading portal: ' + err.message;
+  }
+}
 
     async function saAddMusic() {
       const title = document.getElementById('saMusicTitle').value.trim();
