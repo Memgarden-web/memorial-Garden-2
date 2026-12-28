@@ -442,6 +442,16 @@
     let subAdminPass = sessionStorage.getItem('garden_pass_' + memorialId) || sessionStorage.getItem('garden_site_admin') || '';
     let guestInviteCode = params.get('invite') || sessionStorage.getItem('garden_invite_' + memorialId) || '';
     if (params.get('invite')) sessionStorage.setItem('garden_invite_' + memorialId, params.get('invite'));
+    // The Sweet Solace Dashboard links here with ?pass=MEM-XXXX so the owner
+    // lands in Host mode. Remember it for this tab, then scrub it from the URL.
+    const urlPass = (params.get('pass') || '').trim();
+    if (urlPass) {
+      subAdminPass = urlPass;
+      sessionStorage.setItem('garden_pass_' + memorialId, urlPass);
+      const cleanUrl = new URL(location.href);
+      cleanUrl.searchParams.delete('pass');
+      history.replaceState({}, '', cleanUrl.toString());
+    }
 
     let isSubAdmin = false, isSiteAdmin = false, plotData = null;
     let candleCount = 1, candleLitThisVisit = sessionStorage.getItem('hall_lit_' + memorialId) === 'true';
@@ -829,7 +839,9 @@
       sessionStorage.removeItem('garden_pass_' + memorialId);
       sessionStorage.removeItem('garden_site_admin');
       const u = new URL(location.href);
-      if (u.searchParams.has('claim')) { u.searchParams.delete('claim'); history.replaceState({}, '', u.toString()); }
+      if (u.searchParams.has('claim')) u.searchParams.delete('claim');
+      if (u.searchParams.has('pass')) u.searchParams.delete('pass');
+      history.replaceState({}, '', u.toString());
       updateAdminUI(); renderTributes();
       toast('🔒 Exited Admin Mode.');
     }
