@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sweet Solace — Memorial Garden Plot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg:#0e1310; --panel:rgba(16,22,18,.92); --gold:#d4af37; --goldL:#f5e6b3; --txt:#f6f6f2; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { background:var(--bg); color:var(--txt); font-family:'Inter',sans-serif; height:100vh; width:100vw; overflow:hidden; user-select:none; }
+
+    .hud-top, .hud-bottom {
+      position:fixed; left:50%; transform:translateX(-50%); z-index:120;
+      background:var(--panel); backdrop-filter:blur(12px);
+      border:1px solid rgba(212,175,55,.4); border-radius:999px;
+      padding:6px 14px; display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:7px;
+      max-width:96vw; box-shadow:0 12px 32px rgba(0,0,0,.6);
+    }
+    .hud-top { top:12px; }
+    .hud-bottom { bottom:14px; border-color:rgba(255,255,255,.18); }
+    .admin-only { display:none; }
+
+    .btn {
+      background:rgba(255,255,255,.09); color:var(--txt); border:1px solid rgba(255,255,255,.18);
+      padding:6px 12px; border-radius:999px; font-size:.78rem; cursor:pointer; transition:.2s;
+      display:inline-flex; align-items:center; gap:5px; white-space:nowrap; text-decoration:none;
+    }
+    .btn:hover { background:rgba(212,175,55,.24); border-color:var(--gold); }
+    .btn.active { background:rgba(212,175,55,.32); border-color:var(--goldL); color:var(--goldL); }
+    .btn-gold { background:linear-gradient(135deg,#c79c26,#946f14); border-color:var(--goldL); color:#fff; font-weight:500; }
+    .badge { background:#d9534f; color:#fff; font-size:.68rem; font-weight:700; padding:1px 6px; border-radius:999px; }
+
+    .viewport { width:100vw; height:100vh; display:flex; align-items:center; justify-content:center; perspective:1400px; cursor:grab; touch-action:none; }
+    .viewport:active { cursor:grabbing; }
+    .camera-rig { width:100%; max-width:1750px; aspect-ratio:16/9; transform-style:preserve-3d; will-change:transform; transition:transform .65s cubic-bezier(.22,1,.36,1); }
+    .camera-rig.dragging { transition:none; }
+
+    .scene {
+      position:relative; width:100%; height:100%; border-radius:10px; overflow:hidden;
+      box-shadow:0 30px 80px rgba(0,0,0,.75); container-type:inline-size;
+      background:radial-gradient(circle at 50% 35%,#4b6944 0%,#243622 65%,#162215 100%);
+    }
+    .scene-bg { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+
+    /* 1. HEADSTONE */
+    .headstone-overlay {
+      position:absolute; left:22%; top:32.8%; width:9.8%; height:25.5%; padding:1cqw .65cqw;
+      display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center;
+      background:rgba(242,240,235,.2); border-radius:2px; transition:.25s;
+    }
+    .headstone-overlay.unlocked { cursor:text; background:rgba(255,255,255,.36); box-shadow:inset 0 0 0 1.5px rgba(212,175,55,.85); }
+    .engraved-box {
+      width:100%; height:100%; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:.5cqw;
+      font-family:'Cinzel',serif; color:#3a3732; outline:none; user-select:text;
+      text-shadow:0 1px 0 rgba(255,255,255,.9), 0 -.6px .6px rgba(22,20,16,.55);
+    }
+    .eng-title { font-size:.75cqw; letter-spacing:.11em; text-transform:uppercase; opacity:.85; }
+    .eng-name { font-size:1.18cqw; font-weight:700; line-height:1.16; }
+    .eng-dates { font-size:.8cqw; font-weight:600; letter-spacing:.06em; }
+    .eng-epi { font-family:'Cormorant Garamond',serif; font-style:italic; font-size:.9cqw; line-height:1.24; }
+
+    /* 2. SCROLL PLAQUE */
+    .scroll-overlay {
+      position:absolute; left:44.3%; top:43.3%; width:10.6%; height:14.2%;
+      transform:perspective(700px) rotateX(22deg); display:flex; flex-direction:column; justify-content:space-between;
+      padding:.42cqw .52cqw; border-radius:3px; background:rgba(245,236,220,.24);
+    }
+    .tribute-feed {
+      flex:1; overflow-y:auto; padding-right:3px; font-family:'Cormorant Garamond',serif; color:#2f2418;
+      text-shadow:0 1px 0 rgba(255,255,255,.7); display:flex; flex-direction:column; gap:.42cqw;
+    }
+    .tribute-feed::-webkit-scrollbar { width:4px; }
+    .tribute-feed::-webkit-scrollbar-thumb { background:rgba(110,86,54,.6); border-radius:4px; }
+    .tribute-item { border-bottom:1px dashed rgba(110,86,54,.35); padding-bottom:.32cqw; font-size:.84cqw; line-height:1.2; }
+    .tribute-author { display:block; font-family:'Cinzel',serif; font-size:.62cqw; font-weight:700; color:#5c4528; margin-top:.12cqw; }
+    .add-tribute-btn {
+      margin-top:.25cqw; align-self:center; background:rgba(92,69,40,.9); color:#fdf8ee;
+      border:1px solid rgba(255,245,220,.55); border-radius:999px; font-size:.62cqw; padding:.2cqw .6cqw; cursor:pointer;
+    }
+
+    /* 3. PORTRAIT FRAME */
+    .portrait-overlay {
+      position:absolute; left:69.2%; top:21.6%; width:10.6%; height:29.8%;
+      transform:perspective(900px) rotateX(0deg) rotateY(-6deg) rotateZ(0deg);
+      transform-origin:center center; overflow:hidden; display:flex; align-items:center; justify-content:center;
+      background:rgba(235,226,210,.22); box-shadow:inset 0 0 18px rgba(0,0,0,.35);
+    }
+    .portrait-overlay.unlocked { cursor:pointer; outline:1.5px dashed rgba(212,175,55,.85); }
+    .portrait-img { width:100%; height:100%; object-fit:cover; display:none; filter:contrast(1.02) sepia(.06); }
+    .portrait-placeholder {
+      text-align:center; padding:.7cqw; color:#4f4639; font-family:'Cinzel',serif; font-size:.78cqw;
+      background:rgba(255,252,245,.75); border:1px dashed rgba(92,74,50,.6); border-radius:6px; margin:.7cqw;
+    }
+
+    /* 4. TALLER ANIMATED CANDLE */
+    .candle-spot { position:absolute; left:48.0%; top:60.5%; width:4.2%; display:flex; flex-direction:column; align-items:center; cursor:pointer; z-index:15; }
+    .candle-glow { position:absolute; top:-2.2cqw; width:6.0cqw; height:6.0cqw; border-radius:50%; background:radial-gradient(circle,rgba(255,215,100,.78) 0%,rgba(255,155,30,.22) 45%,rgba(255,140,0,0) 72%); opacity:0; transition:opacity .5s ease; pointer-events:none; }
+    .candle-spot.lit .candle-glow { opacity:1; animation:pulseGlow 2.2s infinite ease-in-out; }
+    .candle-wick { width:.14cqw; height:.35cqw; background:#2b2118; margin-bottom:-.05cqw; }
+    .candle-flame-wrap { position:relative; width:.85cqw; height:1.55cqw; opacity:0; transform:scale(.6); transform-origin:bottom center; transition:opacity .35s ease, transform .35s ease; }
+    .candle-spot.lit .candle-flame-wrap { opacity:1; transform:scale(1); animation:flicker 1.35s infinite alternate ease-in-out; }
+    .flame-outer { position:absolute; inset:0; background:radial-gradient(ellipse at 50% 75%, #fff9d6 10%, #ffbe2e 55%, #ff6a00 95%); border-radius:50% 50% 42% 42% / 65% 65% 35% 35%; box-shadow:0 0 12px #ffae00, 0 0 24px rgba(255,140,0,.75); }
+    .flame-inner { position:absolute; bottom:12%; left:26%; width:48%; height:55%; background:radial-gradient(ellipse at bottom, #ffffff 30%, #ffe680 90%); border-radius:50% 50% 40% 40%; animation:innerDance .9s infinite alternate ease-in-out; }
+    .candle-pillar { width:1.75cqw; height:3.6cqw; background:linear-gradient(90deg,#dfd6be 0%,#fffdf8 42%,#ede5cf 75%,#c7baa0 100%); border-radius:3px 3px 4px 4px; box-shadow:0 6px 14px rgba(0,0,0,.55); border-top:2px solid #fffef9; }
+    .candle-label { margin-top:.3cqw; background:rgba(16,22,18,.88); color:var(--goldL); font-size:.66cqw; padding:.18cqw .52cqw; border-radius:999px; border:1px solid rgba(212,175,55,.5); white-space:nowrap; }
+
+    @keyframes flicker { 0%{transform:scale(1,1) rotate(-2.5deg)} 50%{transform:scale(1.04,.94) rotate(1.5deg)} 100%{transform:scale(.96,1.07) rotate(-1.5deg)} }
+    @keyframes innerDance { 0%{transform:scaleY(.92)} 100%{transform:scaleY(1.08)} }
+    @keyframes pulseGlow { 0%,100%{transform:scale(1);opacity:.85} 50%{transform:scale(1.22);opacity:1} }
+
+    /* CALIBRATOR, DIRECTORY & MODALS */
+    .cal-drawer { position:fixed; right:16px; top:64px; z-index:160; width:285px; background:var(--panel); backdrop-filter:blur(12px); border:1px solid var(--gold); border-radius:14px; padding:14px; display:none; font-size:.76rem; box-shadow:0 18px 45px rgba(0,0,0,.65); }
+    .cal-drawer.open { display:block; }
+    .cal-drawer h4 { font-family:'Cinzel',serif; color:var(--goldL); margin-bottom:8px; font-size:.88rem; }
+    .cal-row { display:grid; grid-template-columns:68px 1fr 42px; align-items:center; gap:6px; margin-bottom:6px; }
+    .cal-row input[type=range] { width:100%; accent-color:var(--gold); }
+
+    .modal-backdrop { position:fixed; inset:0; background:rgba(8,12,9,.82); backdrop-filter:blur(6px); display:none; align-items:center; justify-content:center; z-index:200; padding:16px; }
+    .modal-backdrop.open { display:flex; }
+    .modal-card { background:#18201a; border:1px solid rgba(212,175,55,.5); border-radius:14px; width:100%; max-width:460px; max-height:85vh; overflow-y:auto; padding:20px; }
+    .modal-card h3 { font-family:'Cinzel',serif; color:var(--goldL); margin-bottom:6px; }
+    .modal-card p { font-size:.83rem; color:#c8d0c8; margin-bottom:12px; }
+    .form-group { margin-bottom:12px; }
+    .form-group label { display:block; font-size:.78rem; margin-bottom:4px; }
+    .form-group input, .form-group textarea { width:100%; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.22); border-radius:8px; padding:8px 10px; color:#fff; font-family:inherit; }
+    .mod-item { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14); border-radius:8px; padding:10px; margin-bottom:8px; font-size:.83rem; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+    .toast { position:fixed; bottom:62px; left:50%; transform:translateX(-50%); background:rgba(20,28,22,.96); border:1px solid var(--gold); color:var(--goldL); padding:8px 16px; border-radius:999px; font-size:.8rem; z-index:250; display:none; }
+
+    /* Clean View Toggle & Collapsible Admin Dropdown */
+    .hud-top, .hud-bottom { transition: opacity .3s ease, transform .3s ease; }
+    body.clean-view .hud-top { opacity: 0; pointer-events: none; transform: translate(-50%, -24px); }
+    body.clean-view .hud-bottom { opacity: 0; pointer-events: none; transform: translate(-50%, 24px); }
+
+    .clean-toggle-btn {
+      position: fixed; bottom: 14px; right: 14px; z-index: 260;
+      background: rgba(14, 18, 15, 0.72); backdrop-filter: blur(10px);
+      border: 1px solid rgba(212, 175, 55, 0.45); color: #f6efe2;
+      border-radius: 999px; padding: 7px 12px; font-size: .74rem;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+      transition: opacity .25s, background .2s;
+    }
+    body.clean-view .clean-toggle-btn { opacity: 0.45; }
+    body.clean-view .clean-toggle-btn:hover { opacity: 1; }
+
+    .admin-menu-wrap { position: relative; display: none; }
+    .admin-dropdown {
+      position: absolute; top: calc(100% + 8px); right: 0; min-width: 215px;
+      background: var(--panel); backdrop-filter:blur(14px);
+      border: 1px solid var(--gold); border-radius: 14px; padding: 8px;
+      display: none; flex-direction: column; gap: 6px; z-index: 250;
+      box-shadow: 0 16px 36px rgba(0,0,0,.78);
+    }
+    .admin-dropdown.open { display: flex; }
+    .admin-dropdown .btn { width: 100%; justify-content: flex-start; border-radius: 10px; padding: 8px 12px; }
+    .btn-exit { background: rgba(217,83,79,.22); border-color: rgba(217,83,79,.65); color: #ffb8b5; }
+    .btn-exit:hover { background: rgba(217,83,79,.4); border-color: #ff7b76; color: #fff; }
+    /* ===== Legibility: headstone & scroll (text auto-fits its stone) ===== */
+    .headstone-overlay { left:21.9%; top:31.2%; width:10.1%; height:26.6%; padding:.45cqw .4cqw; background:rgba(248,246,241,.5); }
+    .headstone-overlay.unlocked { background:rgba(255,255,255,.6); }
+    .engraved-box { gap:calc(.36cqw * var(--fit,1)); color:#1d1a15; text-shadow:0 1px 0 rgba(255,255,255,.85); }
+    .engraved-box > div { max-width:100%; flex-shrink:0; }
+    .eng-title { font-size:calc(.8cqw * var(--fit,1)); font-weight:700; letter-spacing:.05em; line-height:1.15; opacity:1; }
+    .eng-name { font-size:calc(1.3cqw * var(--fit,1)); line-height:1.12; }
+    .eng-dates { font-size:calc(.88cqw * var(--fit,1)); font-weight:700; letter-spacing:.02em; line-height:1.15; }
+    .eng-epi { font-size:calc(1.1cqw * var(--fit,1)); font-weight:700; line-height:1.12; }
+    .scroll-overlay { left:44.3%; top:42.6%; width:11.2%; height:15.4%; background:rgba(250,244,230,.62); }
+    .tribute-feed { color:#1c140b; font-weight:700; touch-action:pan-y; }
+    .tribute-item { font-size:1.08cqw; line-height:1.18; }
+    .tribute-author { font-size:.72cqw; color:#3d2b15; }
+
+    /* Phones: flat (un-tilted) rendering so zoomed text stays sharp */
+    @media (pointer:coarse) and (max-width:600px), (pointer:coarse) and (max-height:600px) {
+      .viewport { perspective:none; }
+      .engraved-box, .tribute-feed { text-shadow:none; }
+      .hud-top, .hud-bottom { width:max-content; max-width:96vw; border-radius:22px; padding:6px 8px; gap:5px; }
+      .hud-top .btn, .hud-bottom .btn { padding:5px 9px; font-size:.74rem; }
+      .hud-bottom { bottom:56px; }
+      .toast { bottom:104px; width:max-content; max-width:92vw; }
+      .camera-rig { will-change:auto; transform-style:flat; }
+      .scroll-overlay { transform:none; background:rgba(250,244,230,.82); }
+      .headstone-overlay { background:rgba(248,246,241,.72); }
+    }
+
+    /* Expand the Memorial (Host only) */
+    .expand-card { background:rgba(255,255,255,.06); border:1px solid rgba(212,175,55,.4); border-radius:12px; padding:14px; margin-bottom:10px; }
+    .expand-card h4 { font-family:'Cinzel',serif; color:var(--goldL); margin-bottom:6px; }
+    .expand-card p { margin-bottom:10px; }
+  </style>
+</head>
+<body>
+  <header class="hud-top">
+    <a class="btn" id="backWallBtn" href="https://sweetsolace-memorial-garden-1.netlify.app/">🕊️ Sweet Solace</a>
+    <button class="btn" onclick="openDirectory()">🌿 Garden Plots</button>
+    <button class="btn btn-gold" onclick="openTributeModal()">✍️ Leave a Tribute</button>
+    <button class="btn" id="candleBtn" onclick="lightCandle()">🕯️ Light Candle (<span id="candleTopCount">1</span>)</button>
+    <button class="btn" id="musicBtn" onclick="toggleMusic()">🎵 Music: Off</button>
+
+    <button class="btn btn-gold" id="expandBtn" style="display:none;" onclick="openExpandModal()">✨ Expand the Memorial</button>
+
+    <div class="admin-menu-wrap" id="adminMenuWrap">
+      <button class="btn btn-gold" id="adminMenuToggle" onclick="toggleAdminMenu(event)">
+        ⚙️ Host Menu <span class="badge" id="pendingBadge">0</span>
+      </button>
+      <div class="admin-dropdown" id="adminDropdown">
+        <button class="btn" onclick="closeAdminMenu(); toggleCalDrawer()">🎛️ Portrait Fit</button>
+        <button class="btn" onclick="closeAdminMenu(); openMusicModal()">🎼 Plot Music</button>
+        <button class="btn" onclick="closeAdminMenu(); openPrivacyModal()">🌐 Privacy & Invite</button>
+        <button class="btn" onclick="closeAdminMenu(); copyHostPasscode()">🔑 Copy Passcode</button>
+        <button class="btn" onclick="closeAdminMenu(); openModModal()">
+          🛡️ Pending Tributes <span class="badge" id="pendingBadgeInner">0</span>
+        </button>
+
+        <button class="btn site-admin-only" style="display:none;" onclick="closeAdminMenu(); openSiteAdminPortal()">👑 Site Portal</button>
+        <label class="btn site-admin-only" style="display:none;" title="Change Global Garden Background">
+          🖼️ Site BG
+          <input type="file" id="globalBgUpload" accept="image/*" hidden />
+        </label>
+
+        <hr style="border:0;border-top:1px solid rgba(255,255,255,.14);margin:2px 0;" />
+        <button class="btn btn-exit" onclick="exitAdminMode()">🚪 Exit & Lock Admin</button>
+      </div>
+    </div>
+
+    <button class="btn" id="adminLockBtn" onclick="openAdminLogin()">🔒 Host Lock</button>
+  </header>
+
+  <button class="clean-toggle-btn" id="cleanToggleBtn" onclick="toggleCleanView()" title="Hide or show screen controls">
+    👁️ Clean View
+  </button>
+
+  <main class="viewport" id="viewport">
+    <div class="camera-rig" id="cameraRig">
+      <div class="scene">
+        <img id="sceneBg" class="scene-bg" src="memorial-bg.jpg" alt="Memorial Plot" />
+
+        <section id="headstoneBox" class="headstone-overlay">
+          <div id="engravedBox" class="engraved-box" spellcheck="false">
+            <div class="eng-title" id="engTitle">In Loving Celebration</div>
+            <div class="eng-name" id="engName">LOADING MEMORIAL...</div>
+            <div class="eng-dates" id="engDates"></div>
+            <div class="eng-epi" id="engEpi"></div>
+          </div>
+        </section>
+
+        <section class="scroll-overlay">
+          <div id="tributeFeed" class="tribute-feed"></div>
+          <button class="add-tribute-btn" onclick="openTributeModal()">+ Add Tribute</button>
+        </section>
+
+        <section id="portraitBox" class="portrait-overlay" onclick="handlePortraitClick()">
+          <img id="portraitImg" class="portrait-img" alt="Portrait" />
+          <div id="portraitPlaceholder" class="portrait-placeholder">Memorial<br/>Portrait</div>
+          <input type="file" id="portraitUpload" accept="image/*" hidden />
+        </section>
+
+        <div id="candleSpot" class="candle-spot" onclick="lightCandle()" title="Light a celebratory candle">
+          <div class="candle-glow"></div>
+          <div class="candle-flame-wrap">
+            <div class="flame-outer"></div>
+            <div class="flame-inner"></div>
+          </div>
+          <div class="candle-wick"></div>
+          <div class="candle-pillar"></div>
+          <span class="candle-label">🕯️ <span id="candleLabelCount">1</span></span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <nav class="hud-bottom">
+    <button class="btn active" onclick="focusView('overview', this)">🌿 Full Plot</button>
+    <button class="btn" onclick="focusView('headstone', this)">🪦 Headstone</button>
+    <button class="btn" onclick="focusView('scroll', this)">📜 Scroll</button>
+    <button class="btn" onclick="focusView('portrait', this)">🖼️ Portrait</button>
+  </nav>
+
+  <div id="privateGateModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🔒 Private Memorial Plot</h3>
+      <p id="privateGateMsg">This plot is private. Only the Host, Site Admin, or guests with an invitation code may enter.</p>
+      <div class="form-group">
+        <label>Guest Invitation Code or Host/Admin Passcode</label>
+        <input type="password" id="gateCodeInput" placeholder="Enter Invitation Code or Passcode..." />
+      </div>
+      <div style="display:flex; justify-content:space-between; gap:8px;">
+        <a class="btn" href="https://sweetsolace-memorial-garden-1.netlify.app/">← Back to Wall</a>
+        <button class="btn btn-gold" onclick="submitGateAccess()">Enter Plot</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="privacyModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🌐 Plot Privacy & Guest Invitations</h3>
+      <p>Control who can visit this Memorial Plot. Private plots are hidden from the public Garden directory.</p>
+      <div class="form-group">
+        <label>Visibility</label>
+        <select id="privacySelect" style="width:100%;background:#232d25;border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:9px 10px;color:#fff;">
+          <option value="public">🌍 Public (Listed in Garden Directory)</option>
+          <option value="private">🔒 Private (Invitation Link Only)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Guest Invitation Link</label>
+        <input type="text" id="inviteLinkBox" readonly />
+      </div>
+      <div style="display:flex; justify-content:space-between; gap:8px;">
+        <button class="btn" onclick="copyInviteLink()">📋 Copy Invite Link</button>
+        <div style="display:flex; gap:8px;">
+          <button class="btn" onclick="closeModal('privacyModal')">Cancel</button>
+          <button class="btn btn-gold" onclick="savePrivacySettings()">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside id="calDrawer" class="cal-drawer">
+    <h4>Portrait Frame Fit & 3D Tilt</h4>
+    <div class="cal-row"><span>Left (%)</span><input type="range" id="pLeft" min="60" max="80" step="0.1" value="69.2" oninput="updatePortraitTransform()"><span id="vLeft">69.2</span></div>
+    <div class="cal-row"><span>Top (%)</span><input type="range" id="pTop" min="15" max="35" step="0.1" value="21.6" oninput="updatePortraitTransform()"><span id="vTop">21.6</span></div>
+    <div class="cal-row"><span>Width (%)</span><input type="range" id="pWidth" min="6" max="18" step="0.1" value="10.6" oninput="updatePortraitTransform()"><span id="vWidth">10.6</span></div>
+    <div class="cal-row"><span>Height (%)</span><input type="range" id="pHeight" min="20" max="42" step="0.1" value="29.8" oninput="updatePortraitTransform()"><span id="vHeight">29.8</span></div>
+    <div class="cal-row"><span>Rotate X</span><input type="range" id="pRotX" min="-25" max="25" step="0.5" value="0" oninput="updatePortraitTransform()"><span id="vRotX">0°</span></div>
+    <div class="cal-row"><span>Rotate Y</span><input type="range" id="pRotY" min="-25" max="25" step="0.5" value="-6" oninput="updatePortraitTransform()"><span id="vRotY">-6°</span></div>
+    <div class="cal-row"><span>Rotate Z</span><input type="range" id="pRotZ" min="-15" max="15" step="0.5" value="0" oninput="updatePortraitTransform()"><span id="vRotZ">0°</span></div>
+    <div style="display:flex; justify-content:space-between; margin-top:10px; gap:6px;">
+      <button class="btn btn-gold" onclick="savePortraitFit()">💾 Save Fit</button>
+      <button class="btn" onclick="toggleCalDrawer()">Close</button>
+    </div>
+  </aside>
+
+  <div id="musicModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🎼 Choose Plot Background Music</h3>
+      <p>Select from Sweet Solace’s curated library of licensed celebration music. Ambient nature &amp; sound effects are available in the Site Shop.</p>
+      <div class="form-group">
+        <label for="musicTrackSelect">Approved Library</label>
+        <select id="musicTrackSelect" style="width:100%;background:#232d25;border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:9px 10px;color:#fff;"></select>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn" onclick="closeModal('musicModal')">Cancel</button>
+        <button class="btn btn-gold" onclick="savePlotMusic()">Save Selection</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="tributeModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>Leave a Tribute on the Scroll</h3>
+      <p id="tributeNotice">Your message will appear once approved by the memorial host.</p>
+      <div class="form-group"><label>Your Name</label><input type="text" id="visitorName" placeholder="e.g., Clara & Family" /></div>
+      <div class="form-group"><label>Message</label><textarea id="visitorMessage" rows="3" placeholder="Share a favorite memory..."></textarea></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn" onclick="closeModal('tributeModal')">Cancel</button>
+        <button class="btn btn-gold" onclick="submitTribute()">Send Tribute</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="adminLoginModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>Host / Site Admin Unlock</h3>
+      <p>Enter your Plot Host Passcode (<strong>MEM-XXXX</strong>) or Site Admin Master Passcode.</p>
+      <div class="form-group"><input type="password" id="adminPassInput" placeholder="Enter Passcode" /></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn" onclick="closeModal('adminLoginModal')">Cancel</button>
+        <button class="btn btn-gold" onclick="verifyAdmin()">Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>Pending Tributes</h3>
+      <div id="modList"></div>
+      <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+        <button class="btn" onclick="closeModal('modModal')">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="dirModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>🌿 Memorial Garden Directory</h3>
+      <p>Select a public plot to visit.</p>
+      <div id="dirList"></div>
+      <div style="display:flex; justify-content:flex-end; margin-top:12px;">
+        <button class="btn" onclick="closeModal('dirModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="siteAdminModal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:680px;">
+      <h3>👑 Site Admin Master Portal</h3>
+      <p>Manage all user plots, host passcodes, and the approved music library.</p>
+      <h4 style="color:var(--goldL);margin:12px 0 6px;font-family:'Cinzel',serif;">🎼 Approved Music Library</h4>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+        <input type="text" id="saMusicTitle" placeholder="Track Title (e.g. Morning Light)" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:8px;color:#fff;" />
+        <input type="text" id="saMusicCat" placeholder="Category (e.g. Piano, Harp, Nature)" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:8px;color:#fff;" />
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
+        <label class="btn" style="cursor:pointer;">
+          📁 Choose MP3 File
+          <input type="file" id="saMusicFile" accept="audio/mpeg,audio/mp3,audio/*" hidden onchange="document.getElementById('saMusicFileLabel').textContent = (this.files && this.files[0]) ? this.files[0].name : 'No file chosen'" />
+        </label>
+        <span id="saMusicFileLabel" style="font-size:.75rem;color:#c8d0c8;">No file chosen</span>
+        <span style="font-size:.75rem;opacity:.6;">or paste URL:</span>
+        <input type="url" id="saMusicUrl" placeholder="https://... (optional if uploading file)" style="flex:1;min-width:160px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:7px 9px;color:#fff;" />
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:.78rem;cursor:pointer;">
+          <input type="checkbox" id="saMusicPrem" /> Mark as Site Shop Premium (💎)
+        </label>
+        <button class="btn btn-gold" id="saAddMusicBtn" onclick="saAddMusic()">+ Upload & Add Track</button>
+      </div>
+      <div id="saMusicList" style="margin-bottom:18px;"></div>
+      <h4 style="color:var(--goldL);margin:12px 0 6px;font-family:'Cinzel',serif;">🌿 User Memorial Plots</h4>
+      <div id="saPlotList"></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+        <button class="btn" onclick="closeModal('siteAdminModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="expandModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>✨ Their story deserves more room</h3>
+      <p>One plot holds a name, a portrait and a few words. Now you can open a whole new space for everything else that made them who they were. <strong>Entry is free.</strong></p>
+
+      <div class="expand-card">
+        <h4>🌷 Extension Garden</h4>
+        <p>Let the garden keep growing. More open-air room for flowers, light and tributes chosen with them in mind.</p>
+        <a class="btn btn-gold expand-link" target="_blank" rel="noopener">Explore the Extension Garden →</a>
+      </div>
+
+      <div class="expand-card">
+        <h4>🏛️ Memorial Hall</h4>
+        <p>Step inside. A 360° sanctuary with a guestbook and candles, where family near and far can gather.</p>
+        <a class="btn btn-gold expand-link" target="_blank" rel="noopener">Enter the Memorial Hall →</a>
+      </div>
+
+      <p><strong>How it works</strong><br>1. Choose your space and step in, free.<br>2. Visit the Memorial Shop for backdrops, florals and light, keepsakes, pet tributes and monuments.<br>3. Place what you choose. You pay only for the items you want.</p>
+      <p><em>Why go further? Because “remember when…” is rarely just one story. Build a place people will want to come back to, on birthdays, anniversaries and quiet days in between.</em></p>
+
+      <div style="display:flex; justify-content:flex-end;">
+        <button class="btn" onclick="closeModal('expandModal')">Maybe later</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const memorialId = (params.get('memorial') || '').trim();
+    const isClaim = params.get('claim') === '1';
+    const API_BASE = '/.netlify/functions/memorial';
+    const MAIN_SITE = 'https://sweetsolace-memorial-garden-1.netlify.app';
+    const HALLS_SITE = 'https://sweetsolace-memorial-garden-halls.netlify.app';
+
+    const urlPortrait = (params.get('portrait') || params.get('pic') || '').trim();
+    const urlMusic = (params.get('music') || params.get('audio') || '').trim();
+
+    let subAdminPass = sessionStorage.getItem('garden_pass_' + memorialId) || sessionStorage.getItem('garden_site_admin') || '';
+    let guestInviteCode = params.get('invite') || sessionStorage.getItem('garden_invite_' + memorialId) || '';
+    if (params.get('invite')) sessionStorage.setItem('garden_invite_' + memorialId, params.get('invite'));
+    // The Sweet Solace Dashboard links here with ?pass=MEM-XXXX so the owner
+    // lands in Host mode. Remember it for this tab, then scrub it from the URL.
+    const urlPass = (params.get('pass') || '').trim();
+    if (urlPass) {
+      subAdminPass = urlPass;
+      sessionStorage.setItem('garden_pass_' + memorialId, urlPass);
+      const cleanUrl = new URL(location.href);
+      cleanUrl.searchParams.delete('pass');
+      history.replaceState({}, '', cleanUrl.toString());
+    }
+
+    let isSubAdmin = false, isSiteAdmin = false, plotVisibility = 'public', plotInviteCode = '';
+    let candleCount = 1, candleLitThisVisit = sessionStorage.getItem('garden_lit_' + memorialId) === 'true';
+    let allTributes = [], musicCatalog = [], selectedTrackId = '', bgAudio = null, playing = false;
+    let wallMusicUrl = urlMusic || '', wallMusicVolume = 0.25, wallMusicAutoplay = false;
+
+    const backUrl = memorialId ? MAIN_SITE + '/' + encodeURIComponent(memorialId) : MAIN_SITE + '/';
+    document.getElementById('backWallBtn').href = backUrl;
+    const gateBack = document.querySelector('#privateGateModal a.btn');
+    if (gateBack) gateBack.href = backUrl;
+
+    if (candleLitThisVisit) {
+      document.getElementById('candleSpot').classList.add('lit');
+      document.getElementById('candleBtn').classList.add('active');
+    }
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+    function closeModal(id) { document.getElementById(id)?.classList.remove('open'); }
+    function esc(s) { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; }
+
+    const viewport = document.getElementById('viewport'), rig = document.getElementById('cameraRig');
+    let cam = { scale: 1, x: 0, y: 0, rotX: 0, rotY: 0 }, dragging = false, sx = 0, sy = 0, pinchD = 0, initS = 1;
+    const phoneQuery = matchMedia('(pointer:coarse) and (max-width:600px), (pointer:coarse) and (max-height:600px)');
+    const maxZoom = () => phoneQuery.matches ? 10 : 3.4;
+    function clampCam() {
+      const vw = viewport.clientWidth || window.innerWidth;
+      const vh = viewport.clientHeight || window.innerHeight;
+      const rw = rig.offsetWidth * cam.scale;
+      const rh = rig.offsetHeight * cam.scale;
+      const maxX = Math.max(0, (rw - vw) / 2);
+      const maxY = Math.max(0, (rh - vh) / 2);
+      cam.x = Math.min(maxX, Math.max(-maxX, cam.x));
+      cam.y = Math.min(maxY, Math.max(-maxY, cam.y));
+    }
+    function applyCam() {
+      clampCam();
+      if (phoneQuery.matches) { rig.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.scale})`; return; }
+      rig.style.transform = `translate3d(${cam.x}px,${cam.y}px,0) scale(${cam.scale}) rotateX(${cam.rotX}deg) rotateY(${cam.rotY}deg)`;
+    }
+    viewport.addEventListener('mousemove', e => {
+      if (dragging) { cam.x = e.clientX - sx; cam.y = e.clientY - sy; applyCam(); return; }
+      cam.rotY = ((e.clientX / window.innerWidth) - 0.5) * 6;
+      cam.rotX = -((e.clientY / window.innerHeight) - 0.5) * 4;
+      applyCam();
+    });
+    viewport.addEventListener('mousedown', e => {
+      if (e.target.closest('button,a,input,select,textarea,[contenteditable="true"],.tribute-feed')) return;
+      dragging = true; rig.classList.add('dragging'); sx = e.clientX - cam.x; sy = e.clientY - cam.y;
+    });
+    window.addEventListener('mouseup', () => { dragging = false; rig.classList.remove('dragging'); });
+    viewport.addEventListener('wheel', e => {
+      if (e.target.closest('.tribute-feed')) return;
+      e.preventDefault();
+      cam.scale = Math.min(maxZoom(), Math.max(1, cam.scale + (e.deltaY > 0 ? -0.18 : 0.18)));
+      if (cam.scale === 1) { cam.x = 0; cam.y = 0; }
+      applyCam();
+    }, { passive: false });
+    viewport.addEventListener('touchstart', e => {
+      if (e.target.closest('button,a,input,select,textarea,[contenteditable="true"],.tribute-feed')) return;
+      rig.classList.add('dragging');
+      if (e.touches.length === 1) { dragging = true; sx = e.touches[0].clientX - cam.x; sy = e.touches[0].clientY - cam.y; }
+      else if (e.touches.length === 2) {
+        dragging = false;
+        pinchD = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        initS = cam.scale;
+      }
+    }, { passive: true });
+    viewport.addEventListener('touchmove', e => {
+      if (e.touches.length === 1 && dragging) { cam.x = e.touches[0].clientX - sx; cam.y = e.touches[0].clientY - sy; applyCam(); }
+      else if (e.touches.length === 2) {
+        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        cam.scale = Math.min(maxZoom(), Math.max(1, initS * (d / pinchD))); applyCam();
+      }
+    }, { passive: true });
+    viewport.addEventListener('touchend', () => { dragging = false; rig.classList.remove('dragging'); });
+
+    function focusView(t, btn) {
+      document.querySelectorAll('.hud-bottom .btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const w = rig.offsetWidth, h = rig.offsetHeight;
+      if (t === 'overview') cam = { scale: 1, x: 0, y: 0, rotX: 0, rotY: 0 };
+      if (t === 'headstone') cam = { scale: 2.35, x: w * 0.54, y: h * 0.12, rotX: 0, rotY: 4 };
+      if (t === 'scroll') cam = { scale: 2.6, x: 0, y: -h * 0.04, rotX: 3, rotY: 0 };
+      if (t === 'portrait') cam = { scale: 2.35, x: -w * 0.56, y: h * 0.28, rotX: 0, rotY: -4 };
+      // On phones, zoom until the chosen piece fills the screen.
+      const target = phoneQuery.matches && { headstone: '.headstone-overlay', scroll: '.scroll-overlay', portrait: '.portrait-overlay' }[t];
+      if (target) {
+        const el = rig.querySelector(target);
+        const s = Math.max(1, Math.min(maxZoom(), viewport.clientWidth * 0.9 / el.offsetWidth, viewport.clientHeight * 0.6 / el.offsetHeight));
+        cam = { scale: s, x: (w / 2 - el.offsetLeft - el.offsetWidth / 2) * s, y: (h / 2 - el.offsetTop - el.offsetHeight / 2) * s, rotX: 0, rotY: 0 };
+      }
+      applyCam();
+    }
+
+    // Size the engraving as large as the stone allows, shrinking for long epitaphs.
+    function fitHeadstone() {
+      const box = document.getElementById('engravedBox');
+      const lines = [...box.children];
+      box.style.overflowWrap = 'normal';
+      let fit = 1.4;
+      const overflows = () => {
+        const gap = parseFloat(getComputedStyle(box).rowGap) || 0;
+        const height = lines.reduce((sum, el) => sum + el.offsetHeight, 0) + gap * (lines.length - 1);
+        return height > box.clientHeight || lines.some(el => el.scrollWidth > el.clientWidth + 1);
+      };
+      box.style.setProperty('--fit', fit);
+      while (fit > 0.55 && overflows()) { fit -= 0.04; box.style.setProperty('--fit', fit.toFixed(2)); }
+      if (overflows()) box.style.overflowWrap = 'anywhere';
+    }
+    new MutationObserver(fitHeadstone).observe(document.getElementById('engravedBox'), { subtree: true, childList: true, characterData: true });
+    window.addEventListener('resize', fitHeadstone);
+    document.fonts?.ready.then(fitHeadstone);
+    document.fonts?.addEventListener?.('loadingdone', fitHeadstone);
+
+    function openExpandModal() {
+      const link = HALLS_SITE + '/' + (memorialId ? '?memorial=' + encodeURIComponent(memorialId) : '');
+      document.querySelectorAll('.expand-link').forEach(a => { a.href = link; });
+      document.getElementById('expandModal').classList.add('open');
+    }
+
+    async function api(method = 'GET', body = null, queryOverride = null) {
+      const q = queryOverride !== null ? queryOverride : ('?memorial=' + encodeURIComponent(memorialId) + (isClaim ? '&claim=1' : ''));
+      const headers = { 'Content-Type': 'application/json' };
+      if (subAdminPass) headers['x-subadmin-pass'] = subAdminPass;
+      if (guestInviteCode) headers['x-invite-code'] = guestInviteCode;
+      const res = await fetch(API_BASE + q, { method, headers, body: body ? JSON.stringify(body) : undefined });
+      const data = await res.json();
+      if (!res.ok) { const err = new Error(data.error || 'Request failed'); err.status = res.status; err.data = data; throw err; }
+      return data;
+    }
+
+    async function syncFromMemorialWall(existingPortrait) {
+      if (!memorialId) return;
+      let syncedPortrait = urlPortrait || '';
+      let syncedMusic = urlMusic || '';
+
+      try {
+        const res = await fetch(MAIN_SITE + '/api/memorials/' + encodeURIComponent(memorialId), { mode: 'cors' });
+        if (res.ok) {
+          const wallData = await res.json();
+          const m = wallData.m || wallData.memorial || wallData || {};
+          const st = wallData.stats || {};
+          const pic = m.pic || m.portrait || m.portrait_url || m.image || m.photo || st.pic || '';
+          if (pic) syncedPortrait = pic;
+          const mUrl = st.music || m.music || m.audio || '';
+          if (mUrl) syncedMusic = mUrl;
+          if (typeof st.musicVolume === 'number') wallMusicVolume = st.musicVolume;
+          wallMusicAutoplay = !!st.musicOn;
+        }
+      } catch (e) {}
+
+      if (syncedPortrait && !existingPortrait) {
+        showPortrait(syncedPortrait);
+        if (isSubAdmin || isSiteAdmin) {
+          api('POST', { action: 'update_plot', portrait_url: normalizeImageUrl(syncedPortrait) }).catch(() => {});
+        }
+      }
+
+      if (syncedMusic) {
+        wallMusicUrl = syncedMusic;
+        if (wallMusicAutoplay && !playing) {
+          toggleMusic(true);
+        }
+      }
+    }
+
+    async function sync() {
+      if (!memorialId) {
+        engName.textContent = 'SELECT A MEMORIAL';
+        engEpi.textContent = 'Click Garden Plots above to choose a public plot.';
+        openDirectory();
+        return;
+      }
+      try {
+        const data = await api('GET');
+        closeModal('privateGateModal');
+        if (data.globalBgUrl) sceneBg.src = data.globalBgUrl;
+        if (data.claimPasscode && !subAdminPass) {
+          subAdminPass = data.claimPasscode;
+          sessionStorage.setItem('garden_pass_' + memorialId, subAdminPass);
+          toast('Host Passcode (' + subAdminPass + ') unlocked — copy it from the top bar!');
+        }
+        isSubAdmin = !!data.isSubAdmin;
+        isSiteAdmin = !!data.isSiteAdmin;
+        if (isSiteAdmin) sessionStorage.setItem('garden_site_admin', subAdminPass);
+        musicCatalog = data.catalog || [];
+        updateAdminUI();
+
+        let existingPortrait = '';
+        if (data.plot) {
+          document.title = data.plot.full_name + ' — Memorial Garden Plot';
+          selectedTrackId = data.plot.music_track_id || '';
+          plotVisibility = data.plot.visibility || 'public';
+          plotInviteCode = data.inviteCode || '';
+          if (document.activeElement !== engravedBox) {
+            engTitle.textContent = data.plot.title;
+            engName.textContent = data.plot.full_name;
+            engDates.textContent = data.plot.dates;
+            engEpi.textContent = data.plot.epitaph;
+          }
+          if (data.plot.portrait_url) {
+            existingPortrait = data.plot.portrait_url;
+            showPortrait(data.plot.portrait_url);
+          }
+          if (data.plot.portrait_style) portraitBox.style.cssText = data.plot.portrait_style;
+          candleCount = data.plot.candle_count || 1;
+          updateCandles();
+        }
+        if (Array.isArray(data.tributes)) { allTributes = data.tributes; renderTributes(); }
+        await syncFromMemorialWall(existingPortrait);
+      } catch (err) {
+        if (err.status === 403 || err.data?.lockedPrivate) {
+          engName.textContent = 'PRIVATE PLOT';
+          engEpi.textContent = 'Invitation or Host Passcode required.';
+          document.getElementById('privateGateMsg').textContent = err.message;
+          document.getElementById('privateGateModal').classList.add('open');
+        } else {
+          engName.textContent = 'PLOT UNAVAILABLE';
+          engEpi.textContent = err.message;
+        }
+      }
+    }
+
+    function submitGateAccess() {
+      const val = document.getElementById('gateCodeInput').value.trim();
+      if (!val) return;
+      if (val.toUpperCase().startsWith('MEM-') || val.length > 8) {
+        subAdminPass = val; sessionStorage.setItem('garden_pass_' + memorialId, val);
+      } else {
+        guestInviteCode = val; sessionStorage.setItem('garden_invite_' + memorialId, val);
+      }
+      sync();
+    }
+
+    async function openDirectory() {
+      document.getElementById('dirModal').classList.add('open');
+      const listEl = document.getElementById('dirList');
+      listEl.textContent = 'Loading public plots...';
+      try {
+        const data = await api('GET', null, '');
+        if (data.globalBgUrl) sceneBg.src = data.globalBgUrl;
+        listEl.innerHTML = '';
+        if (!data.plots?.length) { listEl.textContent = 'No public plots available right now.'; return; }
+        data.plots.forEach(p => {
+          const row = document.createElement('div'); row.className = 'mod-item';
+          row.innerHTML = `<div><strong>${esc(p.full_name)}${p.visibility === 'private' ? ' 🔒' : ''}</strong><div>${esc(p.dates)} · 🕯️ ${p.candle_count}</div></div><a class="btn btn-gold" href="?memorial=${encodeURIComponent(p.memorial_id)}">Visit Plot</a>`;
+          listEl.appendChild(row);
+        });
+      } catch { listEl.textContent = 'Unable to load directory right now.'; }
+    }
+
+    function renderTributes() {
+      const feed = document.getElementById('tributeFeed');
+      feed.innerHTML = '';
+      // Newest first, so a fresh tribute is visible without scrolling.
+      const approved = allTributes.filter(t => t.status === 'approved').reverse();
+      const pending = allTributes.filter(t => t.status === 'pending');
+      const badge = document.getElementById('pendingBadge');
+      if (badge) badge.textContent = pending.length;
+      const bInner = document.getElementById('pendingBadgeInner');
+      if (bInner) bInner.textContent = pending.length;
+      approved.forEach(t => {
+        const div = document.createElement('div'); div.className = 'tribute-item';
+        const msgDiv = document.createElement('div'); msgDiv.textContent = t.message || '';
+        const authSpan = document.createElement('span'); authSpan.className = 'tribute-author'; authSpan.textContent = '— ' + (t.visitor_name || t.author || 'Visitor');
+        div.append(msgDiv, authSpan);
+        if (isSubAdmin || isSiteAdmin) {
+          const del = document.createElement('button'); del.className = 'btn'; del.style.cssText = 'margin-top:3px;padding:1px 7px;font-size:.6rem;';
+          del.textContent = 'Remove'; del.onclick = () => moderateTribute(t.id, 'delete'); div.appendChild(del);
+        }
+        feed.appendChild(div);
+      });
+      if (!approved.length) {
+        const empty = document.createElement('div'); empty.style.opacity = '0.75'; empty.textContent = 'Leave the first tribute on this scroll.'; feed.appendChild(empty);
+      }
+    }
+
+    function openTributeModal() {
+      document.getElementById('tributeNotice').textContent = (isSubAdmin || isSiteAdmin)
+        ? 'Host mode: your tribute will publish immediately.'
+        : 'Your message will appear once approved by the memorial host.';
+      document.getElementById('tributeModal').classList.add('open');
+    }
+
+    async function submitTribute() {
+      const visitor_name = document.getElementById('visitorName').value.trim() || 'A Friend';
+      const message = document.getElementById('visitorMessage').value.trim();
+      if (!message) { toast('Please write a message first.'); return; }
+      try {
+        await api('POST', { action: 'add_tribute', visitor_name, message });
+        document.getElementById('visitorName').value = '';
+        document.getElementById('visitorMessage').value = '';
+        closeModal('tributeModal');
+        toast((isSubAdmin || isSiteAdmin) ? 'Tribute published!' : 'Tribute sent for host approval.');
+        await sync();
+        document.getElementById('tributeFeed').scrollTop = 0;
+      } catch (err) { toast(err.message); }
+    }
+
+    function openModModal() {
+      const list = document.getElementById('modList'); list.innerHTML = '';
+      const pending = allTributes.filter(t => t.status === 'pending');
+      if (!pending.length) { list.textContent = 'No pending tributes right now.'; }
+      else {
+        pending.forEach(t => {
+          const row = document.createElement('div'); row.className = 'mod-item';
+          const info = document.createElement('div');
+          const strong = document.createElement('strong'); strong.textContent = t.visitor_name || t.author || 'Visitor';
+          const msg = document.createElement('div'); msg.textContent = t.message || ''; info.append(strong, msg);
+          const box = document.createElement('div'); box.style.cssText = 'display:flex;gap:6px;';
+          const b1 = document.createElement('button'); b1.className = 'btn btn-gold'; b1.textContent = 'Approve'; b1.onclick = () => moderateTribute(t.id, 'approve');
+          const b2 = document.createElement('button'); b2.className = 'btn'; b2.textContent = 'Delete'; b2.onclick = () => moderateTribute(t.id, 'delete');
+          box.append(b1, b2); row.append(info, box); list.appendChild(row);
+        });
+      }
+      document.getElementById('modModal').classList.add('open');
+    }
+
+    async function moderateTribute(tributeId, decision) {
+      try {
+        await api('POST', { action: decision === 'approve' ? 'approve_tribute' : 'delete_tribute', tributeId });
+        toast(decision === 'approve' ? 'Tribute approved.' : 'Tribute removed.');
+        await sync();
+        if (document.getElementById('modModal').classList.contains('open')) openModModal();
+      } catch (err) { toast(err.message); }
+    }
+
+    function updateCandles() {
+      document.getElementById('candleTopCount').textContent = candleCount;
+      document.getElementById('candleLabelCount').textContent = candleCount;
+    }
+
+    async function lightCandle() {
+      if (candleLitThisVisit) { toast('Your candle is already glowing for this visit.'); return; }
+      candleLitThisVisit = true; sessionStorage.setItem('garden_lit_' + memorialId, 'true');
+      candleCount++; updateCandles();
+      document.getElementById('candleSpot').classList.add('lit'); document.getElementById('candleBtn').classList.add('active');
+      try {
+        const res = await api('POST', { action: 'light_candle' });
+        if (typeof res.candle_count === 'number') { candleCount = res.candle_count; updateCandles(); }
+        toast('🕯️ Candle lit in loving memory.');
+      } catch (err) { console.error(err); }
+    }
+
+    function toggleCleanView() {
+      const isClean = document.body.classList.toggle('clean-view');
+      document.getElementById('cleanToggleBtn').textContent = isClean ? '👁️ Show UI' : '👁️ Clean View';
+      closeAdminMenu();
+    }
+    function toggleAdminMenu(e) { e?.stopPropagation(); document.getElementById('adminDropdown')?.classList.toggle('open'); }
+    function closeAdminMenu() { document.getElementById('adminDropdown')?.classList.remove('open'); }
+    document.addEventListener('click', (e) => { if (!e.target.closest('#adminMenuWrap')) closeAdminMenu(); });
+    function openAdminLogin() { document.getElementById('adminLoginModal').classList.add('open'); setTimeout(() => document.getElementById('adminPassInput')?.focus(), 50); }
+
+    function updateAdminUI() {
+      const unlocked = isSubAdmin || isSiteAdmin;
+      const menuWrap = document.getElementById('adminMenuWrap');
+      const lockBtn = document.getElementById('adminLockBtn');
+      const menuToggle = document.getElementById('adminMenuToggle');
+      if (menuWrap) menuWrap.style.display = unlocked ? 'inline-block' : 'none';
+      if (lockBtn) lockBtn.style.display = unlocked ? 'none' : 'inline-flex';
+      if (menuToggle) {
+        const badgeCount = document.getElementById('pendingBadge')?.textContent || '0';
+        menuToggle.innerHTML = (isSiteAdmin ? '👑 Site Admin' : '⚙️ Host Menu') + ' <span class="badge" id="pendingBadge">' + badgeCount + '</span>';
+      }
+      document.querySelectorAll('.site-admin-only').forEach(el => { el.style.display = isSiteAdmin ? 'inline-flex' : 'none'; });
+      document.getElementById('expandBtn').style.display = unlocked ? 'inline-flex' : 'none';
+      headstoneBox.classList.toggle('unlocked', unlocked);
+      portraitBox.classList.toggle('unlocked', unlocked);
+      engravedBox.contentEditable = unlocked ? 'true' : 'false';
+    }
+
+    function exitAdminMode() {
+      closeAdminMenu(); document.getElementById('calDrawer')?.classList.remove('open');
+      document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
+      subAdminPass = ''; isSubAdmin = false; isSiteAdmin = false;
+      sessionStorage.removeItem('garden_pass_' + memorialId); sessionStorage.removeItem('garden_site_admin');
+      const cleanUrl = new URL(location.href);
+      let urlChanged = false;
+      if (cleanUrl.searchParams.has('claim')) { cleanUrl.searchParams.delete('claim'); urlChanged = true; }
+      if (cleanUrl.searchParams.has('pass')) { cleanUrl.searchParams.delete('pass'); urlChanged = true; }
+      if (urlChanged) history.replaceState({}, '', cleanUrl.toString());
+      updateAdminUI(); renderTributes(); toast('🔒 Exited Admin Mode. Passcode required to re-enter.');
+    }
+
+    async function verifyAdmin() {
+      const val = document.getElementById('adminPassInput').value.trim();
+      if (!val) return;
+      subAdminPass = val; sessionStorage.setItem('garden_pass_' + memorialId, val);
+      closeModal('adminLoginModal'); document.getElementById('adminPassInput').value = '';
+      await sync();
+      if (isSubAdmin || isSiteAdmin) toast(isSiteAdmin ? 'Site Admin unlocked!' : 'Host controls unlocked!');
+      else { subAdminPass = ''; sessionStorage.removeItem('garden_pass_' + memorialId); toast('Invalid passcode.'); }
+    }
+
+    function copyHostPasscode() {
+      if (!subAdminPass) return;
+      navigator.clipboard.writeText(subAdminPass);
+      toast('Host Passcode copied: ' + subAdminPass);
+    }
+
+    let saveHeadTimer = null;
+    engravedBox.addEventListener('input', () => {
+      if (!isSubAdmin && !isSiteAdmin) return;
+      clearTimeout(saveHeadTimer);
+      saveHeadTimer = setTimeout(async () => {
+        try {
+          await api('POST', {
+            action: 'update_plot',
+            title: engTitle.textContent.trim(),
+            full_name: engName.textContent.trim(),
+            dates: engDates.textContent.trim(),
+            epitaph: engEpi.textContent.trim()
+          });
+          toast('Headstone engraving saved.');
+        } catch (err) { toast(err.message); }
+      }, 900);
+    });
+
+    function openPrivacyModal() {
+      document.getElementById('privacySelect').value = plotVisibility;
+      const base = location.origin + location.pathname + '?memorial=' + encodeURIComponent(memorialId);
+      document.getElementById('inviteLinkBox').value = plotInviteCode ? (base + '&invite=' + encodeURIComponent(plotInviteCode)) : base;
+      document.getElementById('privacyModal').classList.add('open');
+    }
+    function copyInviteLink() {
+      const v = document.getElementById('inviteLinkBox')?.value;
+      if (v) { navigator.clipboard.writeText(v); toast('Guest invitation link copied!'); }
+    }
+    async function savePrivacySettings() {
+      const visibility = document.getElementById('privacySelect').value;
+      try {
+        const res = await api('POST', { action: 'update_privacy', visibility });
+        plotVisibility = visibility;
+        if (res.inviteCode) plotInviteCode = res.inviteCode;
+        closeModal('privacyModal');
+        toast('Plot visibility updated.');
+      } catch (err) { toast(err.message); }
+    }
+
+    function normalizeImageUrl(url) {
+      if (!url) return '';
+      url = String(url).trim();
+      if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) return url;
+      if (url.startsWith('//')) return 'https:' + url;
+      if (url.startsWith('/')) return MAIN_SITE + url;
+      return url;
+    }
+
+    function showPortrait(url) {
+      const cleanUrl = normalizeImageUrl(url);
+      if (!cleanUrl) return;
+      portraitImg.crossOrigin = 'anonymous';
+      portraitImg.onload = () => {
+        portraitImg.style.display = 'block';
+        portraitPlaceholder.style.display = 'none';
+      };
+      portraitImg.onerror = () => {
+        if (portraitImg.crossOrigin) {
+          portraitImg.removeAttribute('crossorigin');
+          portraitImg.src = cleanUrl;
+        }
+      };
+      portraitImg.src = cleanUrl;
+      portraitImg.style.display = 'block';
+      portraitPlaceholder.style.display = 'none';
+    }
+
+    function handlePortraitClick() {
+      if (isSubAdmin || isSiteAdmin) document.getElementById('portraitUpload').click();
+    }
+
+    function compressImageFile(file, maxW = 900, quality = 0.82) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => resolve(reader.result);
+          img.onload = () => {
+            const scale = Math.min(1, maxW / Math.max(img.width || 1, img.height || 1));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    document.getElementById('portraitUpload').addEventListener('change', async e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressImageFile(file, 900, 0.82);
+        showPortrait(dataUrl);
+        await api('POST', { action: 'update_plot', portrait_url: dataUrl });
+        toast('Portrait updated!');
+      } catch (err) {
+        toast('Portrait upload failed: ' + (err.message || 'Please try a smaller image.'));
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    function toggleCalDrawer() { document.getElementById('calDrawer').classList.toggle('open'); }
+    function updatePortraitTransform() {
+      const l = pLeft.value, t = pTop.value, w = pWidth.value, h = pHeight.value, rx = pRotX.value, ry = pRotY.value, rz = pRotZ.value;
+      vLeft.textContent = l; vTop.textContent = t; vWidth.textContent = w; vHeight.textContent = h;
+      vRotX.textContent = rx + '°'; vRotY.textContent = ry + '°'; vRotZ.textContent = rz + '°';
+      portraitBox.style.left = l + '%'; portraitBox.style.top = t + '%'; portraitBox.style.width = w + '%'; portraitBox.style.height = h + '%';
+      portraitBox.style.transform = `perspective(900px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg)`;
+    }
+    async function savePortraitFit() {
+      try {
+        await api('POST', { action: 'update_plot', portrait_style: portraitBox.style.cssText });
+        toast('Portrait 3D fit saved!'); toggleCalDrawer();
+      } catch (err) { toast(err.message); }
+    }
+
+    function openMusicModal() {
+      const sel = document.getElementById('musicTrackSelect'); sel.innerHTML = '';
+      const noneOpt = document.createElement('option'); noneOpt.value = ''; noneOpt.textContent = '— No Background Music —'; sel.appendChild(noneOpt);
+      musicCatalog.forEach(tr => {
+        const opt = document.createElement('option'); opt.value = tr.id; opt.textContent = tr.title + (tr.artist ? ' — ' + tr.artist : '');
+        if (tr.id === selectedTrackId) opt.selected = true; sel.appendChild(opt);
+      });
+      document.getElementById('musicModal').classList.add('open');
+    }
+
+    async function savePlotMusic() {
+      const trackId = document.getElementById('musicTrackSelect').value;
+      try {
+        await api('POST', { action: 'update_music', music_track_id: trackId || null });
+        selectedTrackId = trackId; closeModal('musicModal');
+        if (bgAudio) { bgAudio.pause(); bgAudio = null; playing = false; }
+        document.getElementById('musicBtn').textContent = '🎵 Music: Off';
+        await sync(); toast('Plot music updated!');
+      } catch (err) { toast(err.message); }
+    }
+
+    function toggleMusic(silentAutoplay = false) {
+      const btn = document.getElementById('musicBtn');
+      const tr = musicCatalog.find(x => String(x.id) === String(selectedTrackId));
+      const streamUrl = (tr && (tr.mp3_url || tr.audio_url)) || wallMusicUrl || (musicCatalog[0] && (musicCatalog[0].mp3_url || musicCatalog[0].audio_url));
+      if (!streamUrl) { if (!silentAutoplay) toast('No approved track selected for this plot yet.'); return; }
+      if (!bgAudio || bgAudio.src !== streamUrl) {
+        if (bgAudio) bgAudio.pause();
+        bgAudio = new Audio(streamUrl); bgAudio.loop = true; bgAudio.volume = Math.max(0, Math.min(1, wallMusicVolume));
+      }
+      if (playing && !silentAutoplay) { bgAudio.pause(); playing = false; btn.textContent = '🎵 Music: Off'; }
+      else {
+        bgAudio.play().then(() => { playing = true; btn.textContent = '🎵 Music: On'; })
+          .catch(() => { if (!silentAutoplay) toast('Tap again to allow audio.'); });
+      }
+    }
+
+    document.getElementById('globalBgUpload')?.addEventListener('change', e => {
+      const file = e.target.files?.[0]; if (!file || !isSiteAdmin) return;
+      const r = new FileReader();
+      r.onload = async () => {
+        sceneBg.src = r.result;
+        try { await api('POST', { action: 'update_global_bg', globalBgUrl: r.result }); toast('Global Garden background updated!'); }
+        catch (err) { toast(err.message); }
+      };
+      r.readAsDataURL(file);
+    });
+
+    async function openSiteAdminPortal() {
+  document.getElementById('siteAdminModal').classList.add('open');
+  const mList = document.getElementById('saMusicList');
+  const pList = document.getElementById('saPlotList');
+  mList.textContent = 'Loading music catalog...';
+  pList.textContent = 'Loading plots...';
+  try {
+    const res = await api('POST', { action: 'admin_overview' });
+    mList.innerHTML = '';
+    if (!res.tracks || !res.tracks.length) mList.textContent = 'No tracks in catalog yet.';
+    else {
+      res.tracks.forEach(tr => {
+        const row = document.createElement('div'); row.className = 'mod-item';
+        const info = document.createElement('div');
+        const titleEl = document.createElement('strong'); titleEl.textContent = tr.title;
+        const meta = document.createTextNode(' (' + tr.category + ') ' + (tr.is_premium ? '💎 Shop' : '✅ Free'));
+        info.append(titleEl, meta);
+        const del = document.createElement('button'); del.className = 'btn'; del.textContent = 'Delete';
+        del.onclick = async () => {
+          if (!confirm('Remove "' + tr.title + '" from catalog?')) return;
+          await api('POST', { action: 'admin_delete_music', trackId: tr.id });
+          toast('Track removed.');
+          openSiteAdminPortal();
+        };
+        row.append(info, del); mList.appendChild(row);
+      });
+    }
+
+    pList.innerHTML = '';
+    const rows = Array.isArray(res.users) && res.users.length ? res.users : (res.plots || []);
+    if (!rows.length) { pList.textContent = 'No plots created yet.'; return; }
+
+    const table = document.createElement('table');
+    table.style.cssText = 'width:100%;border-collapse:collapse;font-size:.75rem;';
+    table.innerHTML = `
+      <thead>
+        <tr style="text-align:left;border-bottom:1px solid rgba(212,175,55,.35);color:var(--goldL);">
+          <th style="padding:6px;">Email</th>
+          <th style="padding:6px;">Plan</th>
+          <th style="padding:6px;">Signed up</th>
+          <th style="padding:6px;">Memorials</th>
+          <th style="padding:6px;">Passcode</th>
+          <th style="padding:6px;">Actions</th>
+        </tr>
+      </thead>
+      <tbody></tbody>`;
+    const tbody = table.querySelector('tbody');
+
+    rows.forEach(p => {
+      const email = p.owner_email || p.email || '—';
+      const plan = p.plan || p.ownerPlan || '—';
+      const rawDate = p.created_at || p.signed_up || p.signedUp || '';
+      const signedUp = rawDate ? new Date(rawDate).toLocaleDateString() : '—';
+      const memorials = Array.isArray(p.memorials)
+        ? p.memorials.map(x => x.full_name || x.memorial_id).join(', ')
+        : (p.full_name || p.memorial_id || '—');
+      const passcode = p.sub_admin_pass || p.garden_passcode || p.passcode || 'N/A';
+      const memId = p.memorial_id || (Array.isArray(p.memorials) && p.memorials[0]?.memorial_id) || '';
+      const st = p.status || 'active';
+
+      const tr = document.createElement('tr');
+      tr.style.borderBottom = '1px solid rgba(255,255,255,.1)';
+
+      [email, plan, signedUp, memorials, passcode].forEach((val, idx) => {
+        const td = document.createElement('td');
+        td.style.padding = '7px 6px';
+        if (idx === 4) {
+          const code = document.createElement('code');
+          code.textContent = passcode;
+          td.appendChild(code);
+        } else {
+          td.textContent = val;
+        }
+        tr.appendChild(td);
+      });
+
+      const actTd = document.createElement('td');
+      actTd.style.cssText = 'padding:7px 6px;white-space:nowrap;';
+      if (memId) {
+        const visitLink = document.createElement('a');
+        visitLink.className = 'btn';
+        visitLink.href = '?memorial=' + encodeURIComponent(memId);
+        visitLink.textContent = 'Open';
+        actTd.appendChild(visitLink);
+      }
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'btn';
+      copyBtn.style.marginLeft = '4px';
+      copyBtn.textContent = '🔑 Copy';
+      copyBtn.onclick = () => {
+        navigator.clipboard.writeText(passcode === 'N/A' ? '' : passcode);
+        toast('Copied passcode: ' + passcode);
+      };
+      actTd.appendChild(copyBtn);
+
+      if (memId && p.memorial_id) {
+        const pauseBtn = document.createElement('button');
+        pauseBtn.className = 'btn';
+        pauseBtn.style.marginLeft = '4px';
+        pauseBtn.textContent = st === 'paused' ? '▶ Resume' : '⏸ Pause';
+        pauseBtn.onclick = async () => {
+          const next = st === 'paused' ? 'active' : 'paused';
+          await api('POST', { action: 'admin_plot_status', targetMemorialId: p.memorial_id, status: next });
+          toast('Plot ' + next + '.');
+          openSiteAdminPortal();
+        };
+        const delBtn = document.createElement('button');
+        delBtn.className = 'btn';
+        delBtn.style.marginLeft = '4px';
+        delBtn.textContent = '🗑 Delete';
+        delBtn.onclick = async () => {
+          if (!confirm('Permanently delete plot "' + (p.full_name || p.memorial_id) + '" and all its tributes?')) return;
+          await api('POST', { action: 'admin_plot_status', targetMemorialId: p.memorial_id, status: 'delete' });
+          toast('Plot deleted.');
+          openSiteAdminPortal();
+        };
+        actTd.append(pauseBtn, delBtn);
+      }
+      tr.appendChild(actTd);
+      tbody.appendChild(tr);
+    });
+
+    pList.appendChild(table);
+  } catch (err) {
+    pList.textContent = 'Error loading portal: ' + err.message;
+  }
+}
+
+    async function saAddMusic() {
+      const title = document.getElementById('saMusicTitle').value.trim();
+      const category = document.getElementById('saMusicCat').value.trim() || 'Celebration';
+      const mp3_url = document.getElementById('saMusicUrl').value.trim();
+      const fileInput = document.getElementById('saMusicFile');
+      const file = fileInput.files && fileInput.files[0];
+      const is_premium = document.getElementById('saMusicPrem').checked;
+      const btn = document.getElementById('saAddMusicBtn');
+      if (!title || (!mp3_url && !file)) { toast('Please enter a title and either choose an MP3 file or paste a URL.'); return; }
+      btn.disabled = true; btn.textContent = 'Uploading...';
+      try {
+        const payload = { action: 'admin_add_music', title, category, mp3_url, is_premium };
+        if (file) {
+          if (file.size > 4.5 * 1024 * 1024) throw new Error('File over 4.5 MB — upload to Supabase Storage directly and paste its URL.');
+          payload.fileName = file.name;
+          payload.fileBase64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file);
+          });
+        }
+        await api('POST', payload);
+        document.getElementById('saMusicTitle').value = ''; document.getElementById('saMusicUrl').value = '';
+        fileInput.value = ''; document.getElementById('saMusicFileLabel').textContent = 'No file chosen';
+        toast('🎵 Track added to approved library!'); await sync(); openSiteAdminPortal();
+      } catch (err) { toast(err.message); }
+      finally { btn.disabled = false; btn.textContent = '+ Upload & Add Track'; }
+    }
+
+    sync();
+  </script>
+</body>
+</html>
