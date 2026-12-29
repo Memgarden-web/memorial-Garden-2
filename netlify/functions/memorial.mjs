@@ -173,6 +173,20 @@ export default async (req) => {
         await supabase.from('garden_plots').update({ sub_admin_pass: derivedPass }).eq('memorial_id', memorialId);
         plot.sub_admin_pass = derivedPass;
       }
+      // Which plan is the memorial owner on? Decides access to the Extension Garden and Hall.
+      if (url.searchParams.get('action') === 'access') {
+        if (!isHost) return Response.json({ error: 'Host access required.' }, { status: 401 });
+        if (isSiteAdmin) return Response.json({ plan: 'family' });
+        let plan = null;
+        try {
+          const res = await fetch(`${mainSiteUrl}/api/memorials/${encodeURIComponent(memorialId)}?gardenToken=${gardenTokenFor(memorialId)}`);
+          if (res.ok) plan = (await res.json()).stats?.ownerPlan || null;
+        } catch (e) {
+          console.error('Plan check failed:', e.message);
+        }
+        return Response.json({ plan });
+      }
+
       const hasGuestAccess =
         plot.visibility === 'public' ||
         isHost ||
