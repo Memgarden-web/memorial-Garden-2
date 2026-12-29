@@ -148,6 +148,23 @@ export default async (req) => {
         }
       }
 
+      // Passcode lookup for the memorial owner (kept from the previous live function).
+      if (url.searchParams.get('action') === 'passcode') {
+        const cookie = req.headers.get('cookie') || '';
+        const authRes = await fetch(`${mainSiteUrl}/api/memorials/${encodeURIComponent(memorialId)}`, {
+          headers: cookie ? { cookie } : {}
+        });
+        let isWallOwner = false;
+        if (authRes.ok) {
+          const authData = await authRes.json();
+          isWallOwner = !!(authData.m?.mine || authData.m?.coEditor || authData.isOwner);
+        }
+        if (!(isSiteAdmin || isWallOwner || (!!providedPass && providedPass === plot.sub_admin_pass))) {
+          return Response.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+        return Response.json({ memorial_id: memorialId, gardenPasscode: plot.sub_admin_pass, inviteCode: plot.invite_code });
+      }
+
       const derivedPass = gardenPasscodeFor(memorialId);
       const isHost = isSiteAdmin || (!!providedPass && (providedPass === plot.sub_admin_pass || providedPass === derivedPass));
       // Converge legacy plots (created with a random passcode) onto the
@@ -201,7 +218,7 @@ export default async (req) => {
 
       const { sub_admin_pass, invite_code, ...safePlot } = plot;
       return Response.json({
-        build: 'tributes-fix-1',
+        build: 'tributes-fix-2',
         plot: safePlot,
         tributes: tributes || [],
         catalog: catalog || [],
