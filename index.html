@@ -446,6 +446,13 @@
         <a class="btn expand-upgrade" data-space="hall" style="display:none;" target="_blank" rel="noopener">🔒 See plans &amp; upgrade</a>
       </div>
 
+      <div class="expand-card">
+        <h4>🐾 Pets Paradise <small>· Lifetime &amp; Family</small></h4>
+        <p>A peaceful 3D garden and keepsake cabinet honoring beloved pets with framed portraits, candles, and tributes.</p>
+        <a class="btn btn-gold expand-link" data-space="pets-paradise" style="display:none;" target="_blank" rel="noopener">Enter Pets Paradise →</a>
+        <a class="btn expand-upgrade" data-space="pets-paradise" style="display:none;" target="_blank" rel="noopener">🔒 See plans &amp; upgrade</a>
+      </div>
+
       <p><strong>How it works</strong><br>1. Choose a space included in your plan.<br>2. Visit the Memorial Shop for backdrops, florals and light, keepsakes, pet tributes and monuments.<br>3. Place what you choose. You pay only for the items you want.</p>
       <p><em>Why go further? Because “remember when…” is rarely just one story. Build a place people will want to come back to, on birthdays, anniversaries and quiet days in between.</em></p>
 
@@ -604,10 +611,15 @@
     async function openExpandModal() {
       const status = document.getElementById('expandStatus');
       const show = plan => {
-        const allowed = { garden: plan === 'lifetime' || plan === 'family', hall: plan === 'family' };
+        const allowed = { garden: plan === 'lifetime' || plan === 'family', hall: plan === 'family', 'pets-paradise': plan === 'lifetime' || plan === 'family' };
         document.querySelectorAll('.expand-link').forEach(a => {
-          a.href = HALLS_SITE + '/?memorial=' + encodeURIComponent(memorialId) + '&space=' + a.dataset.space;
-          a.style.display = allowed[a.dataset.space] ? 'inline-flex' : 'none';
+          const sp = a.dataset.space;
+          if (sp === 'pets-paradise') {
+            a.href = HALLS_SITE + '/pets-paradise/?memorial=' + encodeURIComponent(memorialId);
+          } else {
+            a.href = HALLS_SITE + '/?memorial=' + encodeURIComponent(memorialId) + '&space=' + sp;
+          }
+          a.style.display = allowed[sp] ? 'inline-flex' : 'none';
         });
         document.querySelectorAll('.expand-upgrade').forEach(a => {
           a.href = MAIN_SITE + '/plans';
