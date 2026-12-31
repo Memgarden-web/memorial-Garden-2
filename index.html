@@ -453,7 +453,7 @@
         <a class="btn expand-upgrade" data-space="pets-paradise" style="display:none;" target="_blank" rel="noopener">🔒 See plans &amp; upgrade</a>
       </div>
 
-      <p><strong>How it works</strong><br>1. Choose a space included in your plan.<br>2. Visit the Memorial Shop for backdrops, florals and light, keepsakes, pet tributes and monuments.<br>3. Place what you choose. You pay only for the items you want.</p>
+      <p><strong>How it works</strong><br>1. Choose a space included in your plan.<br>2. Visit the <a id="expand-shop-link" href="#" target="_blank" rel="noopener" style="color:var(--goldL);text-decoration:underline">Memorial Shop</a> for backdrops, florals and light, keepsakes, pet tributes and monuments — every payment there uses the one HandyPay arrangement.<br>3. Place what you choose. You pay only for the items you want.</p>
       <p><em>Why go further? Because “remember when…” is rarely just one story. Build a place people will want to come back to, on birthdays, anniversaries and quiet days in between.</em></p>
 
       <div style="display:flex; justify-content:flex-end;">
@@ -475,7 +475,12 @@
     const urlPortrait = (params.get('portrait') || params.get('pic') || '').trim();
     const urlMusic = (params.get('music') || params.get('audio') || '').trim();
 
-    let subAdminPass = sessionStorage.getItem('garden_pass_' + memorialId) || sessionStorage.getItem('garden_site_admin') || '';
+    // Passcode lookup order: URL (?pass=MEM-XXXX, set by the Memorial Wall
+    // Dashboard and other Sweet Solace spaces) → this tab's session → this
+    // device's saved Host passcode (localStorage, so creators auto-unlock
+    // whenever they return on their own device).
+    let subAdminPass = sessionStorage.getItem('garden_pass_' + memorialId) || sessionStorage.getItem('garden_site_admin') || localStorage.getItem('garden_pass_persist_' + memorialId) || '';
+    let wallCat = ''; // memorial category from the Wall (drives Shop compartment)
     let guestInviteCode = params.get('invite') || sessionStorage.getItem('garden_invite_' + memorialId) || '';
     if (params.get('invite')) sessionStorage.setItem('garden_invite_' + memorialId, params.get('invite'));
     // The Sweet Solace Dashboard links here with ?pass=MEM-XXXX so the owner
@@ -484,6 +489,7 @@
     if (urlPass) {
       subAdminPass = urlPass;
       sessionStorage.setItem('garden_pass_' + memorialId, urlPass);
+      try { localStorage.setItem('garden_pass_persist_' + memorialId, urlPass); } catch (e) {}
       const cleanUrl = new URL(location.href);
       cleanUrl.searchParams.delete('pass');
       history.replaceState({}, '', cleanUrl.toString());
@@ -610,14 +616,24 @@
 
     async function openExpandModal() {
       const status = document.getElementById('expandStatus');
+      const shopLink = document.getElementById('expand-shop-link');
+      if (shopLink) {
+        const comp = wallCat === 'Child loss' ? 'kids-hall-garden' : wallCat === 'Pet loss' ? 'pets-hall-garden' : 'adult-hall-garden';
+        shopLink.href = 'https://sweetsolace-shop.netlify.app/?memorial=' + encodeURIComponent(memorialId) + '&space=' + comp + '&cat=' + encodeURIComponent(wallCat || '') + '&return=' + encodeURIComponent(location.origin + location.pathname + '?memorial=' + encodeURIComponent(memorialId));
+      }
       const show = plan => {
         const allowed = { garden: plan === 'lifetime' || plan === 'family', hall: plan === 'family', 'pets-paradise': plan === 'lifetime' || plan === 'family' };
+        // Synchronized passcode: when the creator (Host) is browsing, their
+        // MEM-XXXX passcode travels in the link so the destination space
+        // unlocks Host controls automatically — no re-typing.
+        const hostQ = (isSubAdmin || isSiteAdmin) && subAdminPass ? '&pass=' + encodeURIComponent(subAdminPass) : '';
+        const catQ = wallCat ? '&cat=' + encodeURIComponent(wallCat) : '';
         document.querySelectorAll('.expand-link').forEach(a => {
           const sp = a.dataset.space;
           if (sp === 'pets-paradise') {
-            a.href = HALLS_SITE + '/pets-paradise/?memorial=' + encodeURIComponent(memorialId);
+            a.href = HALLS_SITE + '/pets-paradise/?memorial=' + encodeURIComponent(memorialId) + hostQ + catQ;
           } else {
-            a.href = HALLS_SITE + '/?memorial=' + encodeURIComponent(memorialId) + '&space=' + sp;
+            a.href = HALLS_SITE + '/?memorial=' + encodeURIComponent(memorialId) + '&space=' + sp + hostQ + catQ;
           }
           a.style.display = allowed[sp] ? 'inline-flex' : 'none';
         });
@@ -669,6 +685,7 @@
           const st = wallData.stats || {};
           const pic = m.pic || m.portrait || m.portrait_url || m.image || m.photo || st.pic || '';
           if (pic) syncedPortrait = pic;
+          if (m.cat) wallCat = m.cat;
           const mUrl = st.music || m.music || m.audio || '';
           if (mUrl) syncedMusic = mUrl;
           if (typeof st.musicVolume === 'number') wallMusicVolume = st.musicVolume;
@@ -710,6 +727,7 @@
         isSubAdmin = !!data.isSubAdmin;
         isSiteAdmin = !!data.isSiteAdmin;
         if (isSiteAdmin) sessionStorage.setItem('garden_site_admin', subAdminPass);
+        if (isSubAdmin && subAdminPass) { try { localStorage.setItem('garden_pass_persist_' + memorialId, subAdminPass); } catch (e) {} }
         musicCatalog = data.catalog || [];
         updateAdminUI();
 
@@ -902,6 +920,7 @@
       document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
       subAdminPass = ''; isSubAdmin = false; isSiteAdmin = false;
       sessionStorage.removeItem('garden_pass_' + memorialId); sessionStorage.removeItem('garden_site_admin');
+      try { localStorage.removeItem('garden_pass_persist_' + memorialId); } catch (e) {}
       const cleanUrl = new URL(location.href);
       let urlChanged = false;
       if (cleanUrl.searchParams.has('claim')) { cleanUrl.searchParams.delete('claim'); urlChanged = true; }

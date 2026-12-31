@@ -1,0 +1,6 @@
+# Sweet Solace — Memorial Garden Plot (3D Plot + 3D Viewing Hall)
+# Netlify auto-detects the netlify/functions folder; this file makes it
+# explicit and leaves every other deployment setting unchanged.
+
+[functions]
+  directory = "netlify/functions"

@@ -439,7 +439,11 @@
     const API_BASE = '/.netlify/functions/hall';
     const MAIN_SITE = 'https://sweetsolace-memorial-garden-1.netlify.app';
 
-    let subAdminPass = sessionStorage.getItem('garden_pass_' + memorialId) || sessionStorage.getItem('garden_site_admin') || '';
+    // Passcode lookup order: URL (?pass=MEM-XXXX, set by the Memorial Wall
+    // Dashboard and other Sweet Solace spaces) → this tab's session → this
+    // device's saved Host passcode (localStorage, so creators auto-unlock
+    // whenever they return on their own device).
+    let subAdminPass = sessionStorage.getItem('garden_pass_' + memorialId) || sessionStorage.getItem('garden_site_admin') || localStorage.getItem('garden_pass_persist_' + memorialId) || '';
     let guestInviteCode = params.get('invite') || sessionStorage.getItem('garden_invite_' + memorialId) || '';
     if (params.get('invite')) sessionStorage.setItem('garden_invite_' + memorialId, params.get('invite'));
     // The Sweet Solace Dashboard links here with ?pass=MEM-XXXX so the owner
@@ -448,6 +452,7 @@
     if (urlPass) {
       subAdminPass = urlPass;
       sessionStorage.setItem('garden_pass_' + memorialId, urlPass);
+      try { localStorage.setItem('garden_pass_persist_' + memorialId, urlPass); } catch (e) {}
       const cleanUrl = new URL(location.href);
       cleanUrl.searchParams.delete('pass');
       history.replaceState({}, '', cleanUrl.toString());
@@ -459,7 +464,10 @@
 
     const backUrl = memorialId ? MAIN_SITE + '/' + encodeURIComponent(memorialId) : MAIN_SITE + '/';
     document.getElementById('backWallBtn').href = backUrl;
-    document.getElementById('toGardenBtn').href = 'index.html?memorial=' + encodeURIComponent(memorialId);
+    // Synchronized passcode: keep the creator in Host mode when moving
+    // between their spaces.
+    const linkPass = (subAdminPass) ? '&pass=' + encodeURIComponent(subAdminPass) : '';
+    document.getElementById('toGardenBtn').href = 'index.html?memorial=' + encodeURIComponent(memorialId) + linkPass;
     const gateBack = document.getElementById('gateBackBtn');
     if (gateBack) gateBack.href = backUrl;
 
@@ -838,6 +846,7 @@
       subAdminPass = ''; isSubAdmin = false; isSiteAdmin = false;
       sessionStorage.removeItem('garden_pass_' + memorialId);
       sessionStorage.removeItem('garden_site_admin');
+      try { localStorage.removeItem('garden_pass_persist_' + memorialId); } catch (e) {}
       const u = new URL(location.href);
       if (u.searchParams.has('claim')) u.searchParams.delete('claim');
       if (u.searchParams.has('pass')) u.searchParams.delete('pass');
@@ -984,6 +993,7 @@
         isSubAdmin = !!data.isSubAdmin;
         isSiteAdmin = !!data.isSiteAdmin;
         if (isSiteAdmin) sessionStorage.setItem('garden_site_admin', subAdminPass);
+        if (isSubAdmin && subAdminPass) { try { localStorage.setItem('garden_pass_persist_' + memorialId, subAdminPass); } catch (e) {} }
         musicCatalog = data.catalog || [];
         updateAdminUI();
         if (data.plot) applyHallSceneData(data.plot, data.defaultVistaUrl);
