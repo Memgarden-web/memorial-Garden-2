@@ -21,7 +21,20 @@ const gardenTokenFor = (memorialId) => {
 const gardenPasscodeFor = (memorialId) =>
   'MEM-' + (gardenTokenFor(memorialId) || gardenMac(memorialId, GARDEN_PASSCODE_FALLBACK)).slice(0, 4);
 
+// CORS (read-only): the other Sweet Solace spaces (Pets Paradise / the Hall
+// studio on the halls site) verify a visitor's MEM-XXXX Host passcode against
+// this function as a fallback when their own copy is unreachable. Only the
+// GET (read) path is exposed cross-origin; every POST action stays
+// same-origin, so nothing can be mutated from another site.
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, x-subadmin-pass, x-invite-code',
+};
+
 export default async (req) => {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
+
   const supabaseUrl = process.env.SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const siteAdminSecret = (process.env.SITE_ADMIN_PASSCODE || 'SOLACE-ADMIN-2026').trim();
@@ -67,7 +80,7 @@ export default async (req) => {
           plots: list || [],
           isSiteAdmin,
           globalBgUrl: settings?.bg_image_url || ''
-        });
+        }, { headers: CORS_HEADERS });
       }
 
       let { data: plot } = await supabase
@@ -84,12 +97,12 @@ export default async (req) => {
           if (upstream.status === 401 || upstream.status === 403) {
             return Response.json(
               { lockedPrivate: true, error: 'This memorial is private. An invitation link or Host Passcode is required.' },
-              { status: 403 }
+              { status: 403, headers: CORS_HEADERS }
             );
           }
           return Response.json(
             { error: 'Memorial not found on Sweet Solace. Please open it from your Memorial Wall first.' },
-            { status: 404 }
+            { status: 404, headers: CORS_HEADERS }
           );
         }
 
@@ -241,7 +254,7 @@ export default async (req) => {
         globalBgUrl: settings?.bg_image_url || '',
         claimPasscode: isHost ? derivedPass : undefined,
         inviteCode: isHost ? invite_code : undefined
-      });
+      }, { headers: CORS_HEADERS });
     }
 
     if (req.method === 'POST') {
