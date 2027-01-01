@@ -217,3 +217,23 @@ carries the full context through the payment round-trip.
 **Where to find a claim code:** Site-Admin → 🪙 Credits → enter the
 customer's email. Customers receive it from you when you grant credit or
 convert a refund, or see it on-screen when they convert a purchase.
+
+---
+
+## Update 3 — passcode entry polish + Shop basket note
+
+- The Pets Paradise passcode field no longer triggers the browser's saved-
+  password dropdown when you click into it (it is now marked as a one-time
+  passcode entry). Any small popup that still appears is your own browser's
+  password manager — it can be ignored.
+- The Shop's own Owner Basket (seen when browsing the Shop directly) now
+  explains why it has no Place button: items bought while browsing the Shop
+  directly are your purchase record; to place items into a space, open the
+  Shop from inside that space and the purchase returns there automatically.
+
+**Reminder — why passcode/purchases misbehave until the packages are
+deployed:** the versions currently deployed on the Halls & Gardens site
+predate the passcode fixes (the old page sent the passcode in a way the
+service never read, so every code showed "Invalid") and the old purchase
+flow opened the Shop in a separate tab and never delivered the item back.
+Deploying the four latest zips replaces both paths.
