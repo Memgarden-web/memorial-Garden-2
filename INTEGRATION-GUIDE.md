@@ -237,3 +237,47 @@ predate the passcode fixes (the old page sent the passcode in a way the
 service never read, so every code showed "Invalid") and the old purchase
 flow opened the Shop in a separate tab and never delivered the item back.
 Deploying the four latest zips replaces both paths.
+
+---
+
+## Update 4 — Pets Paradise stock sync, no more flicker, calmer navigation
+
+### 1. The Pets Paradise storefront now shows the Shop's stocked items
+This was the big one. Items stocked in the Shop under 🐾 **Pets Halls &
+Gardens** (and 🎁 Miscellaneous) now appear automatically in the Pets
+Paradise storefront — no re-stocking needed. The Shop's admin catalog is
+synced to the central store the moment you save it, and Pets Paradise
+pulls it in whenever the page or the storefront opens.
+
+### 2. Anything bought anywhere can be placed in the cabinet
+When a purchase made anywhere in the network (including the full Memorial
+Shop) returns to Pets Paradise, the item is registered automatically and
+unlocked for placement — even items bought before this update. Creators
+see "added to your Pets Paradise stock" and the item appears in the
+placement choices for every cabinet slot. (The cabinet has a fixed number
+of shelf *positions* by design — any unlocked item can go into any
+position, replacing what's there.)
+
+### 3. The post-upgrade flicker on the Wall — fixed
+This was a genuine bug: after an upgrade, the page re-confirmed the
+payment on every redraw in an endless loop, replaying the celebration
+animation constantly. It now confirms exactly once, cleans the URL, and
+settles. Verified: exactly one confirmation call per upgrade.
+
+### 4. More time on the thank-you page
+The payment receipt page now holds for **10 seconds** (12 for
+credit conversions) and shows a **⏸ Stay on this page** button that
+pauses the auto-return completely — read it at your own pace.
+
+### 5. No more tab pile-up
+Moving between spaces (Wall → Garden → Hall → Pets → Shop) now stays in
+the same browser tab; every page has clear Back buttons and the checkout
+returns you automatically. Only genuine downloads (PDF titles, printing)
+still open separately.
+
+### 6. Why the Shop lost its keys on redeploy
+Environment variables belong to the *site*, not the files. Deploying a zip
+as a brand-new site (or a fresh drag-and-drop that creates a new deploy
+target) starts with empty variables. To keep keys: deploy onto the
+**existing** site (open the site in Netlify → Deploys → drag the zip
+folder there), or connect the site to GitHub so pushes update it in place.
